@@ -1,7 +1,11 @@
-import type { BasemapMode, Corridor, LayerVisibility } from "@/types/spatial";
+import type { BasemapMode, Corridor, County, LayerVisibility } from "@/types/spatial";
 
 /** OpenMapTiles-schema tiles: building heights and vegetation, whatever the basemap. */
 export const OVERLAY_TILES_URL = "https://tiles.openfreemap.org/planet";
+
+/** Built from nairobiContext.ts by scripts/build-context.mjs. */
+export const FLOOD_BANDS_URL = "/data/flood-bands.geojson";
+export const WALK_BANDS_URL = "/data/walk-bands.geojson";
 
 export const SOURCE_IDS = {
   overlayTiles: "explorer-tiles",
@@ -31,7 +35,7 @@ export const LAYER_ORDER: string[] = [
   LAYER_IDS.buildings,
 ];
 
-/** Metres either side of a mapped watercourse. */
+/** Metres either side of a mapped watercourse. Run build:context after changing these bands. */
 export const FLOOD_BANDS_M = { high: 30, moderate: 100 } as const;
 /** Straight-line stand-ins for a 5 and 10 minute walk. */
 export const WALK_BANDS_M = { near: 400, far: 800 } as const;
@@ -112,15 +116,36 @@ export interface CameraView {
 }
 
 export const OVERVIEW: CameraView = {
-  longitude: 36.78,
-  latitude: -1.274,
-  zoom: 12.9,
-  pitch: 40,
+  longitude: 36.76,
+  latitude: -1.235,
+  zoom: 11.4,
+  pitch: 30,
   bearing: 0,
 };
 
-export const CORRIDOR_VIEWS: Record<Corridor, CameraView> = {
-  Westlands: { longitude: 36.7972, latitude: -1.2643, zoom: 14.4, pitch: 55, bearing: -15 },
-  Kilimani: { longitude: 36.7896, latitude: -1.296, zoom: 15, pitch: 55, bearing: 15 },
-  Loresho: { longitude: 36.759, latitude: -1.2515, zoom: 15, pitch: 50, bearing: -10 },
+export const CORRIDORS: Record<Corridor, { county: County; view: CameraView }> = {
+  "Westlands & Riverside": {
+    county: "Nairobi",
+    view: { longitude: 36.8035, latitude: -1.2675, zoom: 14.5, pitch: 55, bearing: -35 },
+  },
+  "Kilimani & Lavington": {
+    county: "Nairobi",
+    view: { longitude: 36.782, latitude: -1.289, zoom: 14.2, pitch: 50, bearing: 0 },
+  },
+  Karen: {
+    county: "Nairobi",
+    view: { longitude: 36.707, latitude: -1.326, zoom: 13.5, pitch: 45, bearing: 0 },
+  },
+  "Runda & Gigiri": {
+    county: "Nairobi",
+    view: { longitude: 36.815, latitude: -1.226, zoom: 13.8, pitch: 45, bearing: 0 },
+  },
+  "Ruaka & Kiambu Rd": {
+    county: "Kiambu",
+    view: { longitude: 36.818, latitude: -1.198, zoom: 13.8, pitch: 45, bearing: 0 },
+  },
+  "Tigoni & Red Hill": {
+    county: "Kiambu",
+    view: { longitude: 36.685, latitude: -1.132, zoom: 13.2, pitch: 45, bearing: 0 },
+  },
 };

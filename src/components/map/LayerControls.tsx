@@ -19,11 +19,13 @@ import { Switch } from "@/components/ui/switch";
 import type {
   BasemapMode,
   Corridor,
+  County,
   LayerKey,
   LayerVisibility,
   ParcelCollection,
+  Place,
 } from "@/types/spatial";
-import { COLORS, CORRIDOR_VIEWS, FLOOD_BANDS_M, WALK_BANDS_M } from "./constants";
+import { COLORS, CORRIDORS, FLOOD_BANDS_M, WALK_BANDS_M } from "./constants";
 import { ParcelSearch } from "./ParcelSearch";
 
 interface LayerOption {
@@ -59,7 +61,7 @@ const LAYER_OPTIONS: LayerOption[] = [
   {
     key: "transit",
     label: "Transit walksheds",
-    hint: `${WALK_BANDS_M.near} m and ${WALK_BANDS_M.far} m from key stops`,
+    hint: `${WALK_BANDS_M.near} m and ${WALK_BANDS_M.far} m from mapped stops`,
     icon: Bus,
     color: COLORS.transit,
   },
@@ -70,7 +72,12 @@ const BASEMAP_OPTIONS: { mode: BasemapMode; label: string; icon: LucideIcon }[] 
   { mode: "satellite", label: "Satellite", icon: Satellite },
 ];
 
-const CORRIDORS = Object.keys(CORRIDOR_VIEWS) as Corridor[];
+const COUNTY_GROUPS = (["Nairobi", "Kiambu"] satisfies County[]).map((county) => ({
+  county,
+  corridors: (Object.keys(CORRIDORS) as Corridor[]).filter(
+    (name) => CORRIDORS[name].county === county,
+  ),
+}));
 
 interface LayerControlsProps {
   parcels: ParcelCollection;
@@ -85,6 +92,7 @@ interface LayerControlsProps {
   /** null shows every corridor. */
   onCorridorChange: (corridor: Corridor | null) => void;
   onParcelSelect: (parcelId: string) => void;
+  onPlaceSelect: (place: Place) => void;
 }
 
 export function LayerControls({
@@ -98,6 +106,7 @@ export function LayerControls({
   onLayerChange,
   onCorridorChange,
   onParcelSelect,
+  onPlaceSelect,
 }: LayerControlsProps) {
   return (
     <section
@@ -124,7 +133,11 @@ export function LayerControls({
         </Button>
       </div>
 
-      <ParcelSearch parcels={parcels} onSelect={onParcelSelect} />
+      <ParcelSearch
+        parcels={parcels}
+        onParcelSelect={onParcelSelect}
+        onPlaceSelect={onPlaceSelect}
+      />
 
       <div id="map-options" className={cn("md:block", !expanded && "hidden")}>
         <div
@@ -146,19 +159,36 @@ export function LayerControls({
           ))}
         </div>
 
-        <div role="group" aria-label="Corridor" className="mt-3 grid grid-cols-2 gap-1.5">
-          {[null, ...CORRIDORS].map((option) => (
-            <Button
-              key={option ?? "all"}
-              size="sm"
-              variant={option === corridor ? "default" : "outline"}
-              aria-pressed={option === corridor}
-              onClick={() => onCorridorChange(option)}
-            >
-              {option ?? "All corridors"}
-            </Button>
-          ))}
-        </div>
+        <Button
+          size="xs"
+          variant={corridor === null ? "default" : "outline"}
+          aria-pressed={corridor === null}
+          className="mt-3 w-full"
+          onClick={() => onCorridorChange(null)}
+        >
+          All corridors
+        </Button>
+        {COUNTY_GROUPS.map(({ county, corridors }) => (
+          <div key={county} role="group" aria-labelledby={`county-${county}`} className="mt-2">
+            <h2 id={`county-${county}`} className="text-xs text-muted-foreground">
+              {county}
+            </h2>
+            <div className="mt-1 flex flex-wrap gap-1.5">
+              {corridors.map((name) => (
+                <Button
+                  key={name}
+                  size="xs"
+                  variant={name === corridor ? "default" : "outline"}
+                  aria-pressed={name === corridor}
+                  className="grow"
+                  onClick={() => onCorridorChange(name)}
+                >
+                  {name}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ))}
 
         <Separator className="my-3" />
 

@@ -1,6 +1,14 @@
 import type { Feature, FeatureCollection, Polygon } from "geojson";
 
-export type Corridor = "Westlands" | "Kilimani" | "Loresho";
+export type County = "Nairobi" | "Kiambu";
+
+export type Corridor =
+  | "Westlands & Riverside"
+  | "Kilimani & Lavington"
+  | "Karen"
+  | "Runda & Gigiri"
+  | "Ruaka & Kiambu Rd"
+  | "Tigoni & Red Hill";
 
 export type RiskLevel = "low" | "moderate" | "high";
 
@@ -56,6 +64,15 @@ export interface ParcelMapProperties {
 
 export interface ParcelSelection {
   id: string;
+}
+
+/** A geocoding result. */
+export interface Place {
+  id: string;
+  name: string;
+  /** Wider area, such as "Limuru, Kenya". */
+  context: string;
+  center: [lng: number, lat: number];
 }
 
 export interface NamedPlace {

@@ -72,7 +72,7 @@ export function dissolvedBuffer(
   features: FeatureCollection<Geometry>,
   radiusM: number,
 ): Feature<Polygon | MultiPolygon> | null {
-  const buffered = buffer(features, radiusM, { units: "meters", steps: 16 });
+  const buffered = buffer(features, radiusM, { units: "meters", steps: 8 });
   if (!buffered || buffered.features.length === 0) return null;
   if (buffered.features.length === 1) return buffered.features[0];
   return union(buffered);

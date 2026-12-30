@@ -22,6 +22,7 @@ import { writeParcelParam } from "@/lib/parcelUrl";
 import { analyseParcel, formatDistance } from "@/lib/spatial";
 import { submitSitePackRequest } from "@/lib/supabase";
 import type { ParcelFeature, Proximity, RiskLevel } from "@/types/spatial";
+import { CORRIDORS } from "./constants";
 
 const RISK_STYLES: Record<RiskLevel, string> = {
   low: "bg-emerald-100 text-emerald-900",
@@ -85,8 +86,9 @@ function ParcelDetails({ parcel }: { parcel: ParcelFeature }) {
           <CopyLinkButton parcelId={id} />
         </div>
         <SheetDescription>{address}</SheetDescription>
-        <div className="mt-2 flex gap-1.5">
+        <div className="mt-2 flex flex-wrap gap-1.5">
           <Badge variant="secondary">{corridor}</Badge>
+          <Badge variant="secondary">{CORRIDORS[corridor].county}</Badge>
           <Badge variant="outline">{id}</Badge>
         </div>
       </SheetHeader>
@@ -130,7 +132,8 @@ function ParcelDetails({ parcel }: { parcel: ParcelFeature }) {
             />
           ))}
           <p className="pt-2 text-xs text-muted-foreground">
-            Straight-line distances from the centre of the plot.
+            Straight-line distances from the centre of the plot to features mapped in
+            OpenStreetMap, which lists few transit stops outside central Nairobi.
           </p>
         </Section>
 

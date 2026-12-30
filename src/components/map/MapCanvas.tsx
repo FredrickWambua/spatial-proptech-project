@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MapPin } from "lucide-react";
 import * as maplibregl from "maplibre-gl";
 import {
   Layer,
@@ -15,27 +16,28 @@ import {
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { FeatureCollection, Polygon } from "geojson";
 
-import { transitStops, watercourses } from "@/data/nairobiContext";
-import { bufferBands, parcelCenter } from "@/lib/spatial";
+import { parcelCenter } from "@/lib/spatial";
 import type {
   BasemapMode,
   LayerVisibility,
   ParcelCollection,
   ParcelMapProperties,
   ParcelSelection,
+  Place,
 } from "@/types/spatial";
 import { pickStyle } from "./basemaps";
 import {
   CANOPY_RAMP,
   COLORS,
   FLOOD_BANDS_M,
+  FLOOD_BANDS_URL,
   LAYER_IDS,
   LAYER_ORDER,
   OVERLAY_THEME,
   OVERLAY_TILES_URL,
   OVERVIEW,
   SOURCE_IDS,
-  WALK_BANDS_M,
+  WALK_BANDS_URL,
   type CameraView,
 } from "./constants";
 
@@ -45,6 +47,7 @@ maplibregl.setWorkerUrl(
 );
 
 const PARCEL_ZOOM = 16.5;
+const LABEL_NAME_ZOOM = 12.8;
 const DRAWER_WIDTH_PX = 440;
 const CONTROLS_WIDTH_PX = 300;
 /** Phones: the collapsed controls above, the legend and attribution below. */
@@ -74,10 +77,15 @@ function restoreLayerOrder(map: maplibregl.Map) {
   }
 }
 
+/** Presets are framed for desktop; phones need one level more context. */
+const framedZoom = ({ zoom }: CameraView) => (window.innerWidth >= 768 ? zoom : zoom - 1);
+
 interface MapCanvasProps {
   parcels: ParcelCollection;
   basemap: BasemapMode;
   layers: LayerVisibility;
+  /** A search result to mark on the map. */
+  place: Place | null;
   /** The camera flies to the parcel whenever this object changes. */
   selection: ParcelSelection | null;
   /** The camera flies whenever this object changes. */
@@ -95,6 +103,7 @@ export default function MapCanvas({
   parcels,
   basemap,
   layers,
+  place,
   selection,
   view,
   onReady,
@@ -106,6 +115,13 @@ export default function MapCanvas({
   const [failedStyles, setFailedStyles] = useState<string[]>([]);
   const mapStyle = pickStyle(basemap, failedStyles);
   const theme = OVERLAY_THEME[basemap];
+  const [initialView] = useState(() => ({
+    ...OVERVIEW,
+    zoom: framedZoom(OVERVIEW),
+    padding: panelPadding(false),
+  }));
+  // Zoomed out, full names would cover each other, so the labels show parcel codes.
+  const [zoomedOut, setZoomedOut] = useState(initialView.zoom < LABEL_NAME_ZOOM);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const parcelData = useMemo<FeatureCollection<Polygon, ParcelMapProperties>>(
@@ -123,20 +139,11 @@ export default function MapCanvas({
     }),
     [parcels],
   );
-  const floodBands = useMemo(
-    () => bufferBands(watercourses, [FLOOD_BANDS_M.moderate, FLOOD_BANDS_M.high]),
-    [],
-  );
-  const walkBands = useMemo(
-    () => bufferBands(transitStops, [WALK_BANDS_M.far, WALK_BANDS_M.near]),
-    [],
-  );
 
   useEffect(() => {
     mapRef.current?.flyTo({
       center: [view.longitude, view.latitude],
-      // Presets are framed for desktop; phones need one level more context.
-      zoom: window.innerWidth >= 768 ? view.zoom : view.zoom - 1,
+      zoom: framedZoom(view),
       pitch: view.pitch,
       bearing: view.bearing,
       padding: panelPadding(false),
@@ -172,10 +179,10 @@ export default function MapCanvas({
   return (
     <Map
       ref={mapRef}
-      initialViewState={OVERVIEW}
+      initialViewState={initialView}
       mapStyle={mapStyle}
       maxPitch={70}
-      minZoom={11}
+      minZoom={10}
       style={{ width: "100%", height: "100%" }}
       interactiveLayerIds={[LAYER_IDS.parcelFill]}
       cursor={hoveredId ? "pointer" : "grab"}
@@ -183,6 +190,7 @@ export default function MapCanvas({
       onMouseEnter={handleHover}
       onMouseMove={handleHover}
       onMouseLeave={() => setHoveredId(null)}
+      onZoom={({ viewState }) => setZoomedOut(viewState.zoom < LABEL_NAME_ZOOM)}
       onStyleData={({ target }) => {
         restoreLayerOrder(target);
         if (!styleReady.current) {
@@ -209,7 +217,7 @@ export default function MapCanvas({
       <NavigationControl position="bottom-right" visualizePitch />
       <ScaleControl position="bottom-right" unit="metric" />
 
-      <Source id={SOURCE_IDS.transit} type="geojson" data={walkBands}>
+      <Source id={SOURCE_IDS.transit} type="geojson" data={WALK_BANDS_URL}>
         <Layer
           id={LAYER_IDS.transitFill}
           type="fill"
@@ -224,7 +232,7 @@ export default function MapCanvas({
         />
       </Source>
 
-      <Source id={SOURCE_IDS.flood} type="geojson" data={floodBands}>
+      <Source id={SOURCE_IDS.flood} type="geojson" data={FLOOD_BANDS_URL}>
         <Layer
           id={LAYER_IDS.floodFill}
           type="fill"
@@ -310,6 +318,7 @@ export default function MapCanvas({
           <Marker key={id} longitude={longitude} latitude={latitude} anchor="bottom">
             <button
               type="button"
+              aria-label={name}
               aria-pressed={id === selectedId}
               onClick={(event) => {
                 event.stopPropagation();
@@ -317,11 +326,22 @@ export default function MapCanvas({
               }}
               className="mb-1 cursor-pointer rounded-full border border-white/70 bg-neutral-900/85 px-2.5 py-1 text-xs font-medium text-white shadow-md outline-none hover:bg-orange-700 focus-visible:ring-3 focus-visible:ring-orange-400 aria-pressed:bg-orange-700"
             >
-              {name}
+              {zoomedOut ? id : name}
             </button>
           </Marker>
         );
       })}
+
+      {place && (
+        <Marker longitude={place.center[0]} latitude={place.center[1]} anchor="bottom">
+          <div className="pointer-events-none flex flex-col items-center">
+            <span className="rounded-md bg-background px-2 py-0.5 text-xs font-medium shadow-md">
+              {place.name}
+            </span>
+            <MapPin aria-hidden className="size-7 fill-sky-600 text-white" />
+          </div>
+        </Marker>
+      )}
     </Map>
   );
 }

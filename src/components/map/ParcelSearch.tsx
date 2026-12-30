@@ -1,30 +1,100 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MIN_PLACE_QUERY, searchPlaces } from "@/lib/geocoding";
 import { matchesParcel } from "@/lib/parcelSearch";
-import type { ParcelCollection, ParcelFeature } from "@/types/spatial";
+import type { ParcelCollection, Place } from "@/types/spatial";
+
+const TYPING_PAUSE_MS = 300;
+
+interface SearchResult {
+  id: string;
+  title: string;
+  code?: string;
+  lines: string[];
+  select: () => void;
+}
+
+interface ResultGroup {
+  label: string;
+  items: SearchResult[];
+}
 
 interface ParcelSearchProps {
   parcels: ParcelCollection;
-  onSelect: (parcelId: string) => void;
+  onParcelSelect: (parcelId: string) => void;
+  onPlaceSelect: (place: Place) => void;
 }
 
-export function ParcelSearch({ parcels, onSelect }: ParcelSearchProps) {
+export function ParcelSearch({ parcels, onParcelSelect, onPlaceSelect }: ParcelSearchProps) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [found, setFound] = useState<{ query: string; places: Place[] }>({
+    query: "",
+    places: [],
+  });
+
+  const text = query.trim();
+  const searchesPlaces = text.length >= MIN_PLACE_QUERY;
+
+  useEffect(() => {
+    if (!searchesPlaces) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const places = await searchPlaces(text, controller.signal);
+        if (!controller.signal.aborted) setFound({ query: text, places });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        // Parcel results still work, so a failed place lookup just adds nothing.
+        console.error("Place search failed:", error);
+        setFound({ query: text, places: [] });
+      }
+    }, TYPING_PAUSE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [text, searchesPlaces]);
+
+  // Places from an earlier query are never offered for the current one.
+  const placesReady = found.query === text;
+  const groups: ResultGroup[] = [
+    {
+      label: "Parcels",
+      items: parcels.features
+        .filter((parcel) => matchesParcel(parcel, text))
+        .map(({ properties: { id, name, address, zoning } }) => ({
+          id,
+          title: name,
+          code: id,
+          lines: [address, `${zoning.code}, ${zoning.use}`],
+          select: () => onParcelSelect(id),
+        })),
+    },
+    {
+      label: "Places",
+      items: (placesReady && searchesPlaces ? found.places : []).map((place) => ({
+        id: place.id,
+        title: place.name,
+        lines: [place.context],
+        select: () => onPlaceSelect(place),
+      })),
+    },
+  ].filter(({ items }) => items.length > 0);
 
   return (
     <Autocomplete.Root
-      items={parcels.features}
-      filter={matchesParcel}
-      itemToStringValue={(parcel: ParcelFeature) => parcel.properties.name}
+      items={groups}
+      mode="none"
+      itemToStringValue={(result: SearchResult) => result.title}
       autoHighlight
-      open={open && query.trim() !== ""}
+      open={open && text !== ""}
       onOpenChange={setOpen}
       value={query}
       onValueChange={(value, { reason }) => {
@@ -46,8 +116,8 @@ export function ParcelSearch({ parcels, onSelect }: ParcelSearchProps) {
           className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
         />
         <Autocomplete.Input
-          aria-label="Search parcels"
-          placeholder="Search name, street or zone"
+          aria-label="Search parcels and places"
+          placeholder="Search parcels or places"
           render={<Input className="bg-background px-8" />}
         />
         <Autocomplete.Clear
@@ -69,32 +139,41 @@ export function ParcelSearch({ parcels, onSelect }: ParcelSearchProps) {
           <Autocomplete.Popup className="max-h-[min(20rem,var(--available-height))] w-(--anchor-width) overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg">
             <Autocomplete.Empty>
               <p className="px-2 py-3 text-center text-sm text-muted-foreground">
-                No parcels match “{query.trim()}”
+                {searchesPlaces && !placesReady ? "Searching…" : `No results for “${text}”`}
               </p>
             </Autocomplete.Empty>
             <Autocomplete.List>
-              {(parcel: ParcelFeature) => {
-                const { id, name, address, zoning } = parcel.properties;
-                return (
-                  <Autocomplete.Item
-                    key={id}
-                    value={parcel}
-                    onClick={() => onSelect(id)}
-                    className="cursor-pointer rounded-md px-2 py-1.5 outline-none select-none data-highlighted:bg-accent"
-                  >
-                    <span className="flex items-baseline justify-between gap-2 text-sm font-medium">
-                      {name}
-                      <span className="shrink-0 text-xs font-normal text-muted-foreground">
-                        {id}
-                      </span>
-                    </span>
-                    <span className="block text-xs text-muted-foreground">{address}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {zoning.code}, {zoning.use}
-                    </span>
-                  </Autocomplete.Item>
-                );
-              }}
+              {({ label, items }: ResultGroup) => (
+                <Autocomplete.Group key={label} items={items}>
+                  <Autocomplete.GroupLabel className="px-2 pt-1.5 pb-0.5 text-xs text-muted-foreground">
+                    {label}
+                  </Autocomplete.GroupLabel>
+                  <Autocomplete.Collection>
+                    {(result: SearchResult) => (
+                      <Autocomplete.Item
+                        key={result.id}
+                        value={result}
+                        onClick={result.select}
+                        className="cursor-pointer rounded-md px-2 py-1.5 outline-none select-none data-highlighted:bg-accent"
+                      >
+                        <span className="flex items-baseline justify-between gap-2 text-sm font-medium">
+                          {result.title}
+                          {result.code && (
+                            <span className="shrink-0 text-xs font-normal text-muted-foreground">
+                              {result.code}
+                            </span>
+                          )}
+                        </span>
+                        {result.lines.map((line) => (
+                          <span key={line} className="block text-xs text-muted-foreground">
+                            {line}
+                          </span>
+                        ))}
+                      </Autocomplete.Item>
+                    )}
+                  </Autocomplete.Collection>
+                </Autocomplete.Group>
+              )}
             </Autocomplete.List>
           </Autocomplete.Popup>
         </Autocomplete.Positioner>
