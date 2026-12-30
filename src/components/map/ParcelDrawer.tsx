@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { CircleCheck } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Check, CircleCheck, Link } from "lucide-react";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { amenities, majorRoads, transitStops, watercourses } from "@/data/nairobiContext";
+import { writeParcelParam } from "@/lib/parcelUrl";
 import { analyseParcel, formatDistance } from "@/lib/spatial";
 import { submitSitePackRequest } from "@/lib/supabase";
 import type { ParcelFeature, Proximity, RiskLevel } from "@/types/spatial";
@@ -73,7 +75,10 @@ function ParcelDetails({ parcel }: { parcel: ParcelFeature }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <SheetHeader className="pr-12">
-        <SheetTitle className="text-lg font-semibold">{name}</SheetTitle>
+        <div className="flex items-center gap-2">
+          <SheetTitle className="text-lg font-semibold">{name}</SheetTitle>
+          <CopyLinkButton parcelId={id} />
+        </div>
         <SheetDescription>{address}</SheetDescription>
         <div className="mt-2 flex gap-1.5">
           <Badge variant="secondary">{corridor}</Badge>
@@ -128,6 +133,35 @@ function ParcelDetails({ parcel }: { parcel: ParcelFeature }) {
         <LeadForm parcelId={id} parcelName={name} />
       </div>
     </div>
+  );
+}
+
+function CopyLinkButton({ parcelId }: { parcelId: string }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  async function handleCopy() {
+    const url = writeParcelParam(parcelId);
+    try {
+      // Undefined outside HTTPS and localhost, which also lands in the catch.
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      toast.success("Link copied");
+    } catch {
+      toast.error("Could not copy the link. You can copy it from the address bar.");
+    }
+  }
+
+  return (
+    <Button variant="outline" size="xs" onClick={handleCopy}>
+      {copied ? <Check aria-hidden /> : <Link aria-hidden />}
+      {copied ? "Copied" : "Copy link"}
+    </Button>
   );
 }
 

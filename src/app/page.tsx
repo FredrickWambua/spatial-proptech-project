@@ -8,6 +8,7 @@ import { LayerControls } from "@/components/map/LayerControls";
 import { MapLegend } from "@/components/map/MapLegend";
 import { ParcelDrawer } from "@/components/map/ParcelDrawer";
 import { mockNairobiParcels } from "@/data/mockNairobiParcels";
+import { readParcelParam, writeParcelParam } from "@/lib/parcelUrl";
 import type { BasemapMode, Corridor, LayerKey } from "@/types/spatial";
 
 // MapLibre needs window and WebGL, so it never renders on the server.
@@ -37,7 +38,15 @@ export default function Home() {
     if (id) setParcelId(id);
     setDrawerOpen(id !== null);
     setControlsExpanded(false);
+    // Only a copied or opened link puts the parcel in the URL; after that, keep it true.
+    if (id === null || readParcelParam() !== null) writeParcelParam(id);
   }, []);
+
+  function openLinkedParcel() {
+    const linkedId = readParcelParam()?.toUpperCase();
+    const linked = mockNairobiParcels.features.find((f) => f.properties.id === linkedId);
+    if (linked) handleSelect(linked.properties.id);
+  }
 
   function handleLayerChange(key: LayerKey, visible: boolean) {
     setLayers((current) => ({ ...current, [key]: visible }));
@@ -45,8 +54,7 @@ export default function Home() {
 
   function handleCorridorChange(next: Corridor | null) {
     setCorridor(next);
-    setControlsExpanded(false);
-    setDrawerOpen(false);
+    handleSelect(null);
     // A fresh object, so pressing the same preset again re-centres the map.
     setView({ ...(next ? CORRIDOR_VIEWS[next] : OVERVIEW) });
   }
@@ -59,6 +67,7 @@ export default function Home() {
         layers={layers}
         selectedId={drawerOpen ? parcelId : null}
         view={view}
+        onReady={openLinkedParcel}
         onSelect={handleSelect}
       />
       {/* One column, so the controls shrink and scroll instead of meeting the legend.
@@ -79,7 +88,7 @@ export default function Home() {
           <MapLegend basemap={basemap} layers={layers} />
         </div>
       </div>
-      <ParcelDrawer parcel={parcel} open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <ParcelDrawer parcel={parcel} open={drawerOpen} onClose={() => handleSelect(null)} />
     </main>
   );
 }

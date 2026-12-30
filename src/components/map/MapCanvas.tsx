@@ -43,6 +43,7 @@ maplibregl.setWorkerUrl(
   new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href,
 );
 
+const PARCEL_ZOOM = 16.5;
 const DRAWER_WIDTH_PX = 440;
 const CONTROLS_WIDTH_PX = 300;
 /** Phones: the collapsed controls above, the legend and attribution below. */
@@ -79,6 +80,8 @@ interface MapCanvasProps {
   selectedId: string | null;
   /** The camera flies whenever this object changes. */
   view: CameraView;
+  /** Called once, when the camera can be moved. */
+  onReady: () => void;
   onSelect: (parcelId: string | null) => void;
 }
 
@@ -92,6 +95,7 @@ export default function MapCanvas({
   layers,
   selectedId,
   view,
+  onReady,
   onSelect,
 }: MapCanvasProps) {
   const mapRef = useRef<MapRef>(null);
@@ -141,11 +145,11 @@ export default function MapCanvas({
     const parcel = parcels.features.find((f) => f.properties.id === selectedId);
     const map = mapRef.current;
     if (!parcel || !map) return;
-    map.easeTo({
+    map.flyTo({
       center: parcelCenter(parcel),
-      zoom: Math.max(map.getZoom(), 16.3),
+      zoom: Math.max(map.getZoom(), PARCEL_ZOOM),
       padding: panelPadding(true),
-      duration: 1200,
+      duration: 1800,
     });
   }, [selectedId, parcels]);
 
@@ -177,8 +181,11 @@ export default function MapCanvas({
       onMouseMove={handleHover}
       onMouseLeave={() => setHoveredId(null)}
       onStyleData={({ target }) => {
-        styleReady.current = true;
         restoreLayerOrder(target);
+        if (!styleReady.current) {
+          styleReady.current = true;
+          onReady();
+        }
       }}
       onError={({ error }) => {
         // Request errors carry their URL, which tells a dead style from a missed tile.
