@@ -4,6 +4,8 @@ export type Corridor = "Westlands" | "Kilimani" | "Loresho";
 
 export type RiskLevel = "low" | "moderate" | "high";
 
+export type BasemapMode = "map" | "satellite";
+
 export type LayerKey = "buildings" | "flood" | "canopy" | "transit";
 
 export type LayerVisibility = Record<LayerKey, boolean>;

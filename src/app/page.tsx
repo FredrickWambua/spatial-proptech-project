@@ -7,7 +7,7 @@ import { CORRIDOR_VIEWS, DEFAULT_LAYERS, OVERVIEW } from "@/components/map/const
 import { LayerControls } from "@/components/map/LayerControls";
 import { ParcelDrawer } from "@/components/map/ParcelDrawer";
 import { mockNairobiParcels } from "@/data/mockNairobiParcels";
-import type { Corridor, LayerKey } from "@/types/spatial";
+import type { BasemapMode, Corridor, LayerKey } from "@/types/spatial";
 
 // MapLibre needs window and WebGL, so it never renders on the server.
 const MapCanvas = dynamic(() => import("@/components/map/MapCanvas"), {
@@ -20,6 +20,7 @@ const MapCanvas = dynamic(() => import("@/components/map/MapCanvas"), {
 });
 
 export default function Home() {
+  const [basemap, setBasemap] = useState<BasemapMode>("map");
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
   const [corridor, setCorridor] = useState<Corridor | null>(null);
   const [view, setView] = useState(OVERVIEW);
@@ -50,14 +51,17 @@ export default function Home() {
     <main className="relative h-screen w-screen overflow-hidden">
       <MapCanvas
         parcels={mockNairobiParcels}
+        basemap={basemap}
         layers={layers}
         selectedId={drawerOpen ? parcelId : null}
         view={view}
         onSelect={handleSelect}
       />
       <LayerControls
+        basemap={basemap}
         layers={layers}
         corridor={corridor}
+        onBasemapChange={setBasemap}
         onLayerChange={handleLayerChange}
         onCorridorChange={handleCorridorChange}
       />

@@ -1,6 +1,5 @@
-import type { Corridor, LayerVisibility } from "@/types/spatial";
+import type { BasemapMode, Corridor, LayerVisibility } from "@/types/spatial";
 
-export const FALLBACK_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 /** OpenMapTiles-schema tiles: building heights and vegetation, whatever the basemap. */
 export const OVERLAY_TILES_URL = "https://tiles.openfreemap.org/planet";
 
@@ -21,6 +20,17 @@ export const LAYER_IDS = {
   buildings: "explorer-buildings",
 } as const;
 
+/** Bottom to top. Buildings come last so the extrusions occlude the flat overlays. */
+export const LAYER_ORDER: string[] = [
+  LAYER_IDS.transitFill,
+  LAYER_IDS.transitLine,
+  LAYER_IDS.floodFill,
+  LAYER_IDS.canopy,
+  LAYER_IDS.parcelFill,
+  LAYER_IDS.parcelLine,
+  LAYER_IDS.buildings,
+];
+
 /** Metres either side of a mapped watercourse. */
 export const FLOOD_BANDS_M = { high: 30, moderate: 100 } as const;
 /** Straight-line stand-ins for a 5 and 10 minute walk. */
@@ -35,6 +45,45 @@ export const COLORS = {
   transit: "#7c3aed",
   building: "#c9c5bd",
 } as const;
+
+/** Overlay styling per basemap: imagery is dark and busy, so it needs stronger marks. */
+export const OVERLAY_THEME: Record<
+  BasemapMode,
+  {
+    parcelLine: string;
+    parcelOpacity: number;
+    canopy: string;
+    canopyWoodOpacity: number;
+    canopyGrassOpacity: number;
+    floodOpacity: number;
+    transitFillOpacity: number;
+    transitLine: string;
+    buildingOpacity: number;
+  }
+> = {
+  map: {
+    parcelLine: COLORS.parcelSelected,
+    parcelOpacity: 0.45,
+    canopy: COLORS.canopy,
+    canopyWoodOpacity: 0.45,
+    canopyGrassOpacity: 0.2,
+    floodOpacity: 0.35,
+    transitFillOpacity: 0.12,
+    transitLine: COLORS.transit,
+    buildingOpacity: 0.85,
+  },
+  satellite: {
+    parcelLine: "#ffffff",
+    parcelOpacity: 0.6,
+    canopy: "#4ade80",
+    canopyWoodOpacity: 0.5,
+    canopyGrassOpacity: 0.3,
+    floodOpacity: 0.5,
+    transitFillOpacity: 0.25,
+    transitLine: "#ddd6fe",
+    buildingOpacity: 0.7,
+  },
+};
 
 export const DEFAULT_LAYERS: LayerVisibility = {
   buildings: true,

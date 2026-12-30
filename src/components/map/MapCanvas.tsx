@@ -18,15 +18,18 @@ import type { FeatureCollection, Polygon } from "geojson";
 import { transitStops, watercourses } from "@/data/nairobiContext";
 import { bufferBands, parcelCenter } from "@/lib/spatial";
 import type {
+  BasemapMode,
   LayerVisibility,
   ParcelCollection,
   ParcelMapProperties,
 } from "@/types/spatial";
+import { pickStyle } from "./basemaps";
 import {
   COLORS,
-  FALLBACK_STYLE_URL,
   FLOOD_BANDS_M,
   LAYER_IDS,
+  LAYER_ORDER,
+  OVERLAY_THEME,
   OVERLAY_TILES_URL,
   OVERVIEW,
   SOURCE_IDS,
@@ -41,7 +44,7 @@ maplibregl.setWorkerUrl(
 
 const DRAWER_WIDTH_PX = 440;
 const CONTROLS_WIDTH_PX = 300;
-const CONTROLS_HEIGHT_PX = 400;
+const CONTROLS_HEIGHT_PX = 450;
 
 /** Keeps the camera target clear of the floating panels. */
 function panelPadding(drawerOpen: boolean) {
@@ -55,8 +58,21 @@ function panelPadding(drawerOpen: boolean) {
   };
 }
 
+/**
+ * react-map-gl re-adds our layers after each style load, in no guaranteed order.
+ * Moving a layer fires another styledata event, so this only acts on a mismatch.
+ */
+function restoreLayerOrder(map: maplibregl.Map) {
+  const current = map.getLayersOrder().filter((id) => LAYER_ORDER.includes(id));
+  const expected = LAYER_ORDER.filter((id) => current.includes(id));
+  if (expected.some((id, index) => id !== current[index])) {
+    expected.forEach((id) => map.moveLayer(id));
+  }
+}
+
 interface MapCanvasProps {
   parcels: ParcelCollection;
+  basemap: BasemapMode;
   layers: LayerVisibility;
   selectedId: string | null;
   /** The camera flies whenever this object changes. */
@@ -70,6 +86,7 @@ const visibility = (visible: boolean) => ({
 
 export default function MapCanvas({
   parcels,
+  basemap,
   layers,
   selectedId,
   view,
@@ -77,9 +94,9 @@ export default function MapCanvas({
 }: MapCanvasProps) {
   const mapRef = useRef<MapRef>(null);
   const styleReady = useRef(false);
-  const [mapStyle, setMapStyle] = useState(
-    process.env.NEXT_PUBLIC_MAP_STYLE_URL || FALLBACK_STYLE_URL,
-  );
+  const [failedStyles, setFailedStyles] = useState<string[]>([]);
+  const mapStyle = pickStyle(basemap, failedStyles);
+  const theme = OVERLAY_THEME[basemap];
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
   const parcelData = useMemo<FeatureCollection<Polygon, ParcelMapProperties>>(
@@ -157,13 +174,21 @@ export default function MapCanvas({
       onMouseEnter={handleHover}
       onMouseMove={handleHover}
       onMouseLeave={() => setHoveredId(null)}
-      onStyleData={() => {
+      onStyleData={({ target }) => {
         styleReady.current = true;
+        restoreLayerOrder(target);
       }}
       onError={({ error }) => {
-        if (!styleReady.current && mapStyle !== FALLBACK_STYLE_URL) {
-          console.warn("Configured basemap failed to load; using OpenFreeMap instead.");
-          setMapStyle(FALLBACK_STYLE_URL);
+        // Request errors carry their URL, which tells a dead style from a missed tile.
+        const isStyleError =
+          !styleReady.current || ("url" in error && error.url === mapStyle);
+        if (
+          isStyleError &&
+          typeof mapStyle === "string" &&
+          pickStyle(basemap, [...failedStyles, mapStyle]) !== mapStyle
+        ) {
+          console.warn(`The ${basemap} basemap failed to load; using the fallback instead.`);
+          setFailedStyles([...failedStyles, mapStyle]);
         } else {
           console.error(error);
         }
@@ -177,13 +202,13 @@ export default function MapCanvas({
           id={LAYER_IDS.transitFill}
           type="fill"
           layout={visibility(layers.transit)}
-          paint={{ "fill-color": COLORS.transit, "fill-opacity": 0.12 }}
+          paint={{ "fill-color": COLORS.transit, "fill-opacity": theme.transitFillOpacity }}
         />
         <Layer
           id={LAYER_IDS.transitLine}
           type="line"
           layout={visibility(layers.transit)}
-          paint={{ "line-color": COLORS.transit, "line-width": 1.5, "line-dasharray": [3, 2] }}
+          paint={{ "line-color": theme.transitLine, "line-width": 1.5, "line-dasharray": [3, 2] }}
         />
       </Source>
 
@@ -199,7 +224,7 @@ export default function MapCanvas({
               COLORS.floodHigh,
               COLORS.floodModerate,
             ],
-            "fill-opacity": 0.35,
+            "fill-opacity": theme.floodOpacity,
           }}
         />
       </Source>
@@ -212,13 +237,18 @@ export default function MapCanvas({
           filter={["in", ["get", "class"], ["literal", ["wood", "grass"]]]}
           layout={visibility(layers.canopy)}
           paint={{
-            "fill-color": COLORS.canopy,
-            "fill-opacity": ["match", ["get", "class"], "wood", 0.45, 0.2],
+            "fill-color": theme.canopy,
+            "fill-opacity": [
+              "match",
+              ["get", "class"],
+              "wood",
+              theme.canopyWoodOpacity,
+              theme.canopyGrassOpacity,
+            ],
           }}
         />
       </Source>
 
-      {/* Parcels sit below the buildings so the extrusions occlude them correctly. */}
       <Source id={SOURCE_IDS.parcels} type="geojson" data={parcelData}>
         <Layer
           id={LAYER_IDS.parcelFill}
@@ -231,7 +261,7 @@ export default function MapCanvas({
               "case",
               ["in", ["get", "id"], ["literal", [hoveredId ?? "", selectedId ?? ""]]],
               0.75,
-              0.45,
+              theme.parcelOpacity,
             ],
           }}
         />
@@ -239,7 +269,7 @@ export default function MapCanvas({
           id={LAYER_IDS.parcelLine}
           type="line"
           paint={{
-            "line-color": COLORS.parcelSelected,
+            "line-color": theme.parcelLine,
             "line-width": ["case", ["==", ["get", "id"], selectedId ?? ""], 4, 2],
           }}
         />
@@ -257,7 +287,7 @@ export default function MapCanvas({
           "fill-extrusion-color": COLORS.building,
           "fill-extrusion-height": ["coalesce", ["get", "render_height"], 5],
           "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-          "fill-extrusion-opacity": 0.85,
+          "fill-extrusion-opacity": theme.buildingOpacity,
         }}
       />
 
