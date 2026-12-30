@@ -25,6 +25,7 @@ import type {
 } from "@/types/spatial";
 import { pickStyle } from "./basemaps";
 import {
+  CANOPY_RAMP,
   COLORS,
   FLOOD_BANDS_M,
   LAYER_IDS,
@@ -44,15 +45,16 @@ maplibregl.setWorkerUrl(
 
 const DRAWER_WIDTH_PX = 440;
 const CONTROLS_WIDTH_PX = 300;
-const CONTROLS_HEIGHT_PX = 450;
+/** Phones: the collapsed controls above, the legend and attribution below. */
+const PHONE_TOP_PX = 80;
+const PHONE_BOTTOM_PX = 110;
 
 /** Keeps the camera target clear of the floating panels. */
 function panelPadding(drawerOpen: boolean) {
   const wide = window.innerWidth >= 768;
-  // On phones the open drawer covers the whole map, so only the controls matter.
   return {
-    top: wide ? 0 : CONTROLS_HEIGHT_PX,
-    bottom: 0,
+    top: wide ? 0 : PHONE_TOP_PX,
+    bottom: wide ? 0 : PHONE_BOTTOM_PX,
     left: wide ? CONTROLS_WIDTH_PX : 0,
     right: drawerOpen && window.innerWidth >= 1024 ? DRAWER_WIDTH_PX : 0,
   };
@@ -195,7 +197,7 @@ export default function MapCanvas({
       }}
     >
       <NavigationControl position="bottom-right" visualizePitch />
-      <ScaleControl position="bottom-right" />
+      <ScaleControl position="bottom-right" unit="metric" />
 
       <Source id={SOURCE_IDS.transit} type="geojson" data={walkBands}>
         <Layer
@@ -255,7 +257,7 @@ export default function MapCanvas({
           type="fill"
           paint={{
             "fill-color": layers.canopy
-              ? ["interpolate", ["linear"], ["get", "canopyPct"], 0, "#fef9c3", 35, "#4ade80", 70, "#14532d"]
+              ? ["interpolate", ["linear"], ["get", "canopyPct"], ...CANOPY_RAMP.flat()]
               : COLORS.parcel,
             "fill-opacity": [
               "case",

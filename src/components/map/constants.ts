@@ -46,6 +46,13 @@ export const COLORS = {
   building: "#c9c5bd",
 } as const;
 
+/** Parcel fill by canopy cover (%), used while the canopy layer is on. */
+export const CANOPY_RAMP: [pct: number, color: string][] = [
+  [0, "#fef9c3"],
+  [35, "#4ade80"],
+  [70, "#14532d"],
+];
+
 /** Overlay styling per basemap: imagery is dark and busy, so it needs stronger marks. */
 export const OVERLAY_THEME: Record<
   BasemapMode,
@@ -59,6 +66,8 @@ export const OVERLAY_THEME: Record<
     transitFillOpacity: number;
     transitLine: string;
     buildingOpacity: number;
+    /** Typical basemap tone, so legend swatches blend like the map does. */
+    swatchBase: string;
   }
 > = {
   map: {
@@ -71,6 +80,7 @@ export const OVERLAY_THEME: Record<
     transitFillOpacity: 0.12,
     transitLine: COLORS.transit,
     buildingOpacity: 0.85,
+    swatchBase: "#f4f4f2",
   },
   satellite: {
     parcelLine: "#ffffff",
@@ -82,6 +92,7 @@ export const OVERLAY_THEME: Record<
     transitFillOpacity: 0.25,
     transitLine: "#ddd6fe",
     buildingOpacity: 0.7,
+    swatchBase: "#4a5240",
   },
 };
 

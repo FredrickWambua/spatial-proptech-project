@@ -1,6 +1,16 @@
 "use client";
 
-import { Building2, Bus, Droplets, Map, Satellite, Trees, type LucideIcon } from "lucide-react";
+import {
+  Building2,
+  Bus,
+  ChevronDown,
+  Droplets,
+  Map,
+  Satellite,
+  Trees,
+  type LucideIcon,
+} from "lucide-react";
+import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -56,9 +66,12 @@ const BASEMAP_OPTIONS: { mode: BasemapMode; label: string; icon: LucideIcon }[] 
 const CORRIDORS = Object.keys(CORRIDOR_VIEWS) as Corridor[];
 
 interface LayerControlsProps {
+  /** Phones only: wider screens always show the full panel. */
+  expanded: boolean;
   basemap: BasemapMode;
   layers: LayerVisibility;
   corridor: Corridor | null;
+  onExpandedChange: (expanded: boolean) => void;
   onBasemapChange: (mode: BasemapMode) => void;
   onLayerChange: (key: LayerKey, visible: boolean) => void;
   /** null shows every corridor. */
@@ -66,9 +79,11 @@ interface LayerControlsProps {
 }
 
 export function LayerControls({
+  expanded,
   basemap,
   layers,
   corridor,
+  onExpandedChange,
   onBasemapChange,
   onLayerChange,
   onCorridorChange,
@@ -76,68 +91,85 @@ export function LayerControls({
   return (
     <section
       aria-label="Map controls"
-      className="absolute top-3 left-3 z-10 max-h-[calc(100%-1.5rem)] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-xl border border-white/60 bg-background/90 p-4 shadow-lg backdrop-blur-md"
+      className="pointer-events-auto min-h-0 w-72 max-w-full overflow-y-auto rounded-xl border border-white/60 bg-background/90 p-3 md:p-4 shadow-lg backdrop-blur-md"
     >
-      <h1 className="text-base font-semibold">Nairobi Spatial Explorer</h1>
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        Demo parcels with illustrative metrics
-      </p>
-
-      <div
-        role="group"
-        aria-label="Basemap"
-        className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-foreground/10 p-1"
-      >
-        {BASEMAP_OPTIONS.map(({ mode, label, icon: Icon }) => (
-          <button
-            key={mode}
-            type="button"
-            aria-pressed={mode === basemap}
-            onClick={() => onBasemapChange(mode)}
-            className="flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm font-medium text-foreground/70 outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-          >
-            <Icon aria-hidden className="size-3.5" />
-            {label}
-          </button>
-        ))}
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-base font-semibold">Nairobi Spatial Explorer</h1>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Demo parcels with illustrative metrics
+          </p>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon-lg"
+          className="md:hidden"
+          aria-label="Map options"
+          aria-expanded={expanded}
+          aria-controls="map-options"
+          onClick={() => onExpandedChange(!expanded)}
+        >
+          <ChevronDown className={cn("transition-transform", expanded && "rotate-180")} />
+        </Button>
       </div>
 
-      <div role="group" aria-label="Corridor" className="mt-3 grid grid-cols-2 gap-1.5">
-        {[null, ...CORRIDORS].map((option) => (
-          <Button
-            key={option ?? "all"}
-            size="sm"
-            variant={option === corridor ? "default" : "outline"}
-            aria-pressed={option === corridor}
-            onClick={() => onCorridorChange(option)}
-          >
-            {option ?? "All corridors"}
-          </Button>
-        ))}
+      <div id="map-options" className={cn("md:block", !expanded && "hidden")}>
+        <div
+          role="group"
+          aria-label="Basemap"
+          className="mt-3 grid grid-cols-2 gap-1 rounded-lg bg-foreground/10 p-1"
+        >
+          {BASEMAP_OPTIONS.map(({ mode, label, icon: Icon }) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={mode === basemap}
+              onClick={() => onBasemapChange(mode)}
+              className="flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm font-medium text-foreground/70 outline-none transition-colors hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+            >
+              <Icon aria-hidden className="size-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div role="group" aria-label="Corridor" className="mt-3 grid grid-cols-2 gap-1.5">
+          {[null, ...CORRIDORS].map((option) => (
+            <Button
+              key={option ?? "all"}
+              size="sm"
+              variant={option === corridor ? "default" : "outline"}
+              aria-pressed={option === corridor}
+              onClick={() => onCorridorChange(option)}
+            >
+              {option ?? "All corridors"}
+            </Button>
+          ))}
+        </div>
+
+        <Separator className="my-3" />
+
+        <ul className="space-y-3">
+          {LAYER_OPTIONS.map(({ key, label, hint, icon: Icon, color }) => (
+            <li key={key} className="flex items-center gap-3">
+              <Icon aria-hidden className="size-4 shrink-0" style={{ color }} />
+              <div className="min-w-0 flex-1">
+                <Label htmlFor={`layer-${key}`}>{label}</Label>
+                <p id={`layer-${key}-hint`} className="mt-0.5 text-xs text-muted-foreground">
+                  {hint}
+                </p>
+              </div>
+              <Switch
+                id={`layer-${key}`}
+                aria-describedby={`layer-${key}-hint`}
+                className="data-unchecked:bg-foreground/25"
+                checked={layers[key]}
+                onCheckedChange={(checked) => onLayerChange(key, checked)}
+              />
+            </li>
+          ))}
+        </ul>
       </div>
-
-      <Separator className="my-3" />
-
-      <ul className="space-y-3">
-        {LAYER_OPTIONS.map(({ key, label, hint, icon: Icon, color }) => (
-          <li key={key} className="flex items-center gap-3">
-            <Icon aria-hidden className="size-4 shrink-0" style={{ color }} />
-            <div className="min-w-0 flex-1">
-              <Label htmlFor={`layer-${key}`}>{label}</Label>
-              <p id={`layer-${key}-hint`} className="mt-0.5 text-xs text-muted-foreground">
-                {hint}
-              </p>
-            </div>
-            <Switch
-              id={`layer-${key}`}
-              aria-describedby={`layer-${key}-hint`}
-              className="data-unchecked:bg-foreground/25"
-              checked={layers[key]}
-              onCheckedChange={(checked) => onLayerChange(key, checked)}
-            />
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

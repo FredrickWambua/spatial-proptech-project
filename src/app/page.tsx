@@ -5,6 +5,7 @@ import { useCallback, useState } from "react";
 
 import { CORRIDOR_VIEWS, DEFAULT_LAYERS, OVERVIEW } from "@/components/map/constants";
 import { LayerControls } from "@/components/map/LayerControls";
+import { MapLegend } from "@/components/map/MapLegend";
 import { ParcelDrawer } from "@/components/map/ParcelDrawer";
 import { mockNairobiParcels } from "@/data/mockNairobiParcels";
 import type { BasemapMode, Corridor, LayerKey } from "@/types/spatial";
@@ -22,6 +23,7 @@ const MapCanvas = dynamic(() => import("@/components/map/MapCanvas"), {
 export default function Home() {
   const [basemap, setBasemap] = useState<BasemapMode>("map");
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
+  const [controlsExpanded, setControlsExpanded] = useState(false);
   const [corridor, setCorridor] = useState<Corridor | null>(null);
   const [view, setView] = useState(OVERVIEW);
   // The last parcel is kept while the drawer closes, so its content does not vanish mid-animation.
@@ -34,6 +36,7 @@ export default function Home() {
   const handleSelect = useCallback((id: string | null) => {
     if (id) setParcelId(id);
     setDrawerOpen(id !== null);
+    setControlsExpanded(false);
   }, []);
 
   function handleLayerChange(key: LayerKey, visible: boolean) {
@@ -42,6 +45,7 @@ export default function Home() {
 
   function handleCorridorChange(next: Corridor | null) {
     setCorridor(next);
+    setControlsExpanded(false);
     setDrawerOpen(false);
     // A fresh object, so pressing the same preset again re-centres the map.
     setView({ ...(next ? CORRIDOR_VIEWS[next] : OVERVIEW) });
@@ -57,14 +61,24 @@ export default function Home() {
         view={view}
         onSelect={handleSelect}
       />
-      <LayerControls
-        basemap={basemap}
-        layers={layers}
-        corridor={corridor}
-        onBasemapChange={setBasemap}
-        onLayerChange={handleLayerChange}
-        onCorridorChange={handleCorridorChange}
-      />
+      {/* One column, so the controls shrink and scroll instead of meeting the legend.
+          The bottom offset clears the attribution, which spans narrow screens. */}
+      <div className="pointer-events-none absolute top-3 bottom-20 left-3 z-10 flex max-w-[calc(100vw-1.5rem)] flex-col items-start justify-between gap-3 md:bottom-12 xl:bottom-3">
+        <LayerControls
+          expanded={controlsExpanded}
+          basemap={basemap}
+          layers={layers}
+          corridor={corridor}
+          onExpandedChange={setControlsExpanded}
+          onBasemapChange={setBasemap}
+          onLayerChange={handleLayerChange}
+          onCorridorChange={handleCorridorChange}
+        />
+        {/* Expanded controls need the whole height of a phone. */}
+        <div className={controlsExpanded ? "hidden md:contents" : "contents"}>
+          <MapLegend basemap={basemap} layers={layers} />
+        </div>
+      </div>
       <ParcelDrawer parcel={parcel} open={drawerOpen} onClose={() => setDrawerOpen(false)} />
     </main>
   );
