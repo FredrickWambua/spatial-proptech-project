@@ -17,6 +17,6 @@ export async function submitSitePackRequest(request: SitePackRequest): Promise<v
   const supabase = getSupabase();
   if (!supabase) throw new Error("Supabase is not configured.");
   // No .select(): anonymous visitors may insert leads but not read them back.
-  const { error } = await supabase.from("site_pack_requests").insert(request);
+  const { error } = await supabase.from("site_pack_requests").insert<SitePackRequest>(request);
   if (error) throw new Error(error.message);
 }

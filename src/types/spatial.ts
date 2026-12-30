@@ -70,9 +70,22 @@ export interface ParcelSelection {
 export interface Place {
   id: string;
   name: string;
-  /** Wider area, such as "Limuru, Kenya". */
+  /** Wider area, such as "Limuru, Kiambu County", or the kind of landmark. */
   context: string;
   center: [lng: number, lat: number];
+}
+
+/** A point picked on the map or from a location search. */
+export interface CustomSite {
+  center: [lng: number, lat: number];
+  /** Set when the point came from a search result. */
+  name: string | null;
+}
+
+export interface SiteAddress {
+  road: string | null;
+  suburb: string | null;
+  county: string | null;
 }
 
 export interface NamedPlace {
@@ -100,9 +113,30 @@ export interface ParcelAnalysis {
   amenities: (Proximity & { kind: AmenityKind })[];
 }
 
+/** Position relative to the narrow (high) and wide (moderate) watercourse buffers. */
+export type RiparianStatus = "high" | "moderate" | "clear";
+
+export interface SiteAnalysis {
+  road: Proximity | null;
+  transit: Proximity | null;
+  watercourse: Proximity | null;
+  riparian: RiparianStatus;
+  retail: Proximity[];
+  medical: Proximity[];
+}
+
+/** What a lead is about: a listed parcel or a point on the map. */
+export type LeadTarget =
+  | { parcel_id: string }
+  | {
+      parcel_id: null;
+      custom_lat: number;
+      custom_lng: number;
+      location_label: string | null;
+    };
+
 /** Row inserted into `public.site_pack_requests`. */
-export interface SitePackRequest {
-  parcel_id: string;
+export type SitePackRequest = LeadTarget & {
   full_name: string;
   email: string;
   phone: string | null;

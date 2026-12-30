@@ -11,10 +11,11 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { distance, lineString, simplify, truncate } from "@turf/turf";
 import { bufferBands } from "../src/lib/spatial.ts";
-import { FLOOD_BANDS_M, WALK_BANDS_M } from "../src/components/map/constants.ts";
+import { CONTEXT_BOUNDS, FLOOD_BANDS_M, WALK_BANDS_M } from "../src/components/map/constants.ts";
 
-// south, west, north, east
-const BBOX = "-1.38,36.63,-1.08,36.96";
+const [WEST, SOUTH, EAST, NORTH] = CONTEXT_BOUNDS;
+// Overpass puts latitude first.
+const BBOX = [SOUTH, WEST, NORTH, EAST].join(",");
 const OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 const CONTEXT_FILE = new URL("../src/data/nairobiContext.ts", import.meta.url);
 const PUBLIC_DATA = new URL("../public/data/", import.meta.url);

@@ -23,6 +23,8 @@ import type {
   ParcelAnalysis,
   ParcelFeature,
   Proximity,
+  RiparianStatus,
+  SiteAnalysis,
 } from "@/types/spatial";
 
 export function areaSqm(geometry: Polygon): number {
@@ -116,7 +118,41 @@ export function analyseParcel(
   };
 }
 
+function riparianStatus(
+  distanceM: number,
+  bandsM: { high: number; moderate: number },
+): RiparianStatus {
+  if (distanceM <= bandsM.high) return "high";
+  if (distanceM <= bandsM.moderate) return "moderate";
+  return "clear";
+}
+
+export function analyseSite(
+  center: [number, number],
+  context: AnalysisContext & { riparianBandsM: { high: number; moderate: number } },
+): SiteAnalysis {
+  const watercourse = nearestLine(center, context.watercourses);
+  const landmarks = rankPoints(center, context.amenities);
+  return {
+    road: nearestLine(center, context.roads),
+    transit: rankPoints(center, context.transitStops)[0] ?? null,
+    watercourse,
+    riparian: riparianStatus(watercourse?.distanceM ?? Infinity, context.riparianBandsM),
+    retail: landmarks.filter(({ kind }) => kind === "mall" || kind === "market").slice(0, 2),
+    medical: landmarks.filter(({ kind }) => kind === "hospital").slice(0, 2),
+  };
+}
+
+export function isWithin(
+  [lng, lat]: [number, number],
+  [west, south, east, north]: readonly [number, number, number, number],
+): boolean {
+  return lng >= west && lng <= east && lat >= south && lat <= north;
+}
+
 export function formatDistance(meters: number): string {
+  // Exact when close, so the figure never contradicts the 30 m buffer check.
+  if (meters < 100) return `${Math.round(meters)} m`;
   return meters < 1000
     ? `${Math.round(meters / 10) * 10} m`
     : `${(meters / 1000).toFixed(1)} km`;

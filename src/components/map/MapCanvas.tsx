@@ -19,11 +19,11 @@ import type { FeatureCollection, Polygon } from "geojson";
 import { parcelCenter } from "@/lib/spatial";
 import type {
   BasemapMode,
+  CustomSite,
   LayerVisibility,
   ParcelCollection,
   ParcelMapProperties,
   ParcelSelection,
-  Place,
 } from "@/types/spatial";
 import { pickStyle } from "./basemaps";
 import {
@@ -38,6 +38,7 @@ import {
   OVERVIEW,
   SOURCE_IDS,
   WALK_BANDS_URL,
+  type CameraTarget,
   type CameraView,
 } from "./constants";
 
@@ -51,7 +52,7 @@ const LABEL_NAME_ZOOM = 12.8;
 const DRAWER_WIDTH_PX = 440;
 const CONTROLS_WIDTH_PX = 300;
 /** Phones: the collapsed controls above, the legend and attribution below. */
-const PHONE_TOP_PX = 125;
+const PHONE_TOP_PX = 140;
 const PHONE_BOTTOM_PX = 110;
 
 /** Keeps the camera target clear of the floating panels. */
@@ -84,15 +85,18 @@ interface MapCanvasProps {
   parcels: ParcelCollection;
   basemap: BasemapMode;
   layers: LayerVisibility;
-  /** A search result to mark on the map. */
-  place: Place | null;
+  /** The custom site pin, if one is dropped. */
+  site: CustomSite | null;
+  siteOpen: boolean;
   /** The camera flies to the parcel whenever this object changes. */
   selection: ParcelSelection | null;
   /** The camera flies whenever this object changes. */
-  view: CameraView;
+  target: CameraTarget;
   /** Called once, when the camera can be moved. */
   onReady: () => void;
-  onSelect: (parcelId: string | null) => void;
+  onSelect: (parcelId: string) => void;
+  onInspect: (center: [lng: number, lat: number]) => void;
+  onSiteOpen: () => void;
 }
 
 const visibility = (visible: boolean) => ({
@@ -103,11 +107,14 @@ export default function MapCanvas({
   parcels,
   basemap,
   layers,
-  place,
+  site,
+  siteOpen,
   selection,
-  view,
+  target,
   onReady,
   onSelect,
+  onInspect,
+  onSiteOpen,
 }: MapCanvasProps) {
   const selectedId = selection?.id ?? null;
   const mapRef = useRef<MapRef>(null);
@@ -141,6 +148,17 @@ export default function MapCanvas({
   );
 
   useEffect(() => {
+    if (target.kind === "site") {
+      const { center, zoom, besideDrawer } = target;
+      mapRef.current?.flyTo({
+        center,
+        ...(zoom !== undefined && { zoom }),
+        padding: panelPadding(besideDrawer),
+        duration: 1800,
+      });
+      return;
+    }
+    const { view } = target;
     mapRef.current?.flyTo({
       center: [view.longitude, view.latitude],
       zoom: framedZoom(view),
@@ -149,7 +167,7 @@ export default function MapCanvas({
       padding: panelPadding(false),
       duration: 1800,
     });
-  }, [view]);
+  }, [target]);
 
   useEffect(() => {
     const parcel = parcels.features.find((f) => f.properties.id === selection?.id);
@@ -165,10 +183,13 @@ export default function MapCanvas({
 
   const handleClick = useCallback(
     (event: MapLayerMouseEvent) => {
+      // Labels and pins sit inside the map, so it hears their clicks too.
+      if (event.originalEvent.target !== event.target.getCanvas()) return;
       const id: unknown = event.features?.[0]?.properties.id;
-      onSelect(typeof id === "string" ? id : null);
+      if (typeof id === "string") onSelect(id);
+      else onInspect([event.lngLat.lng, event.lngLat.lat]);
     },
-    [onSelect],
+    [onSelect, onInspect],
   );
 
   const handleHover = useCallback((event: MapLayerMouseEvent) => {
@@ -185,7 +206,7 @@ export default function MapCanvas({
       minZoom={10}
       style={{ width: "100%", height: "100%" }}
       interactiveLayerIds={[LAYER_IDS.parcelFill]}
-      cursor={hoveredId ? "pointer" : "grab"}
+      cursor={hoveredId ? "pointer" : "crosshair"}
       onClick={handleClick}
       onMouseEnter={handleHover}
       onMouseMove={handleHover}
@@ -320,10 +341,7 @@ export default function MapCanvas({
               type="button"
               aria-label={name}
               aria-pressed={id === selectedId}
-              onClick={(event) => {
-                event.stopPropagation();
-                onSelect(id);
-              }}
+              onClick={() => onSelect(id)}
               className="mb-1 cursor-pointer rounded-full border border-white/70 bg-neutral-900/85 px-2.5 py-1 text-xs font-medium text-white shadow-md outline-none hover:bg-orange-700 focus-visible:ring-3 focus-visible:ring-orange-400 aria-pressed:bg-orange-700"
             >
               {zoomedOut ? id : name}
@@ -332,14 +350,20 @@ export default function MapCanvas({
         );
       })}
 
-      {place && (
-        <Marker longitude={place.center[0]} latitude={place.center[1]} anchor="bottom">
-          <div className="pointer-events-none flex flex-col items-center">
-            <span className="rounded-md bg-background px-2 py-0.5 text-xs font-medium shadow-md">
-              {place.name}
+      {site && (
+        <Marker longitude={site.center[0]} latitude={site.center[1]} anchor="bottom">
+          <button
+            type="button"
+            aria-label={`Assess ${site.name ?? "custom site"}`}
+            aria-pressed={siteOpen}
+            onClick={onSiteOpen}
+            className="group flex cursor-pointer flex-col items-center outline-none"
+          >
+            <span className="rounded-md bg-sky-700 px-2 py-0.5 text-xs font-medium text-white shadow-md group-hover:bg-sky-800 group-focus-visible:ring-3 group-focus-visible:ring-sky-300">
+              {siteOpen ? (site.name ?? "Custom site") : `Assess ${site.name ?? "this site"}`}
             </span>
-            <MapPin aria-hidden className="size-7 fill-sky-600 text-white" />
-          </div>
+            <MapPin aria-hidden className="size-8 fill-sky-700 text-white" />
+          </button>
         </Marker>
       )}
     </Map>

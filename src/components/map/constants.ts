@@ -3,6 +3,9 @@ import type { BasemapMode, Corridor, County, LayerVisibility } from "@/types/spa
 /** OpenMapTiles-schema tiles: building heights and vegetation, whatever the basemap. */
 export const OVERLAY_TILES_URL = "https://tiles.openfreemap.org/planet";
 
+/** Area covered by nairobiContext.ts: [west, south, east, north]. */
+export const CONTEXT_BOUNDS = [36.63, -1.38, 36.96, -1.08] as const;
+
 /** Built from nairobiContext.ts by scripts/build-context.mjs. */
 export const FLOOD_BANDS_URL = "/data/flood-bands.geojson";
 export const WALK_BANDS_URL = "/data/walk-bands.geojson";
@@ -114,6 +117,12 @@ export interface CameraView {
   pitch: number;
   bearing: number;
 }
+
+/** Where the camera should go. */
+export type CameraTarget =
+  | { kind: "preset"; view: CameraView }
+  /** Keeps the current zoom when none is given. */
+  | { kind: "site"; center: [lng: number, lat: number]; zoom?: number; besideDrawer: boolean };
 
 export const OVERVIEW: CameraView = {
   longitude: 36.76,

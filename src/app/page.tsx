@@ -1,15 +1,27 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
-import { CORRIDORS, DEFAULT_LAYERS, OVERVIEW } from "@/components/map/constants";
+import {
+  CORRIDORS,
+  DEFAULT_LAYERS,
+  OVERVIEW,
+  type CameraTarget,
+} from "@/components/map/constants";
 import { LayerControls } from "@/components/map/LayerControls";
 import { MapLegend } from "@/components/map/MapLegend";
 import { ParcelDrawer } from "@/components/map/ParcelDrawer";
 import { mockNairobiParcels } from "@/data/mockNairobiParcels";
 import { readParcelParam, writeParcelParam } from "@/lib/parcelUrl";
-import type { BasemapMode, Corridor, LayerKey, ParcelSelection, Place } from "@/types/spatial";
+import type {
+  BasemapMode,
+  Corridor,
+  CustomSite,
+  LayerKey,
+  ParcelSelection,
+  Place,
+} from "@/types/spatial";
 
 // MapLibre needs window and WebGL, so it never renders on the server.
 const MapCanvas = dynamic(() => import("@/components/map/MapCanvas"), {
@@ -21,36 +33,61 @@ const MapCanvas = dynamic(() => import("@/components/map/MapCanvas"), {
   ),
 });
 
+const PLACE_ZOOM = 16;
+
 export default function Home() {
   const [basemap, setBasemap] = useState<BasemapMode>("map");
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
   const [controlsExpanded, setControlsExpanded] = useState(false);
   const [corridor, setCorridor] = useState<Corridor | null>(null);
-  const [place, setPlace] = useState<Place | null>(null);
-  const [view, setView] = useState(OVERVIEW);
-  // The last parcel is kept while the drawer closes, so its content does not vanish mid-animation.
+  const [target, setTarget] = useState<CameraTarget>({ kind: "preset", view: OVERVIEW });
+  // The last parcel and site are kept while the drawer closes, so its content does not
+  // vanish mid-animation.
   const [selection, setSelection] = useState<ParcelSelection | null>(null);
+  const [site, setSite] = useState<CustomSite | null>(null);
+  const [pinShown, setPinShown] = useState(false);
+  const [drawerKind, setDrawerKind] = useState<"parcel" | "site">("parcel");
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const parcel =
-    mockNairobiParcels.features.find((f) => f.properties.id === selection?.id) ?? null;
+  const parcel = mockNairobiParcels.features.find((f) => f.properties.id === selection?.id);
+  const siteOpen = drawerOpen && drawerKind === "site";
 
-  const handleSelect = useCallback((id: string | null) => {
+  function drawerContent() {
+    if (drawerKind === "site") return site && { kind: "site" as const, site };
+    return parcel ? { kind: "parcel" as const, parcel } : null;
+  }
+
+  function handleParcelSelect(id: string) {
     // A fresh object, so picking the open parcel again re-centres the map.
-    if (id) {
-      setSelection({ id });
-      setPlace(null);
-    }
-    setDrawerOpen(id !== null);
+    setSelection({ id });
+    setPinShown(false);
+    setDrawerKind("parcel");
+    setDrawerOpen(true);
     setControlsExpanded(false);
     // Only a copied or opened link puts the parcel in the URL; after that, keep it true.
-    if (id === null || readParcelParam() !== null) writeParcelParam(id);
-  }, []);
+    if (readParcelParam() !== null) writeParcelParam(id);
+  }
+
+  function closeDrawer() {
+    setDrawerOpen(false);
+    setControlsExpanded(false);
+    writeParcelParam(null);
+  }
+
+  function openSite(next: CustomSite) {
+    setSite(next);
+    setPinShown(true);
+    setDrawerKind("site");
+    setDrawerOpen(true);
+    setControlsExpanded(false);
+    writeParcelParam(null);
+    setTarget({ kind: "site", center: next.center, besideDrawer: true });
+  }
 
   function openLinkedParcel() {
     const linkedId = readParcelParam()?.toUpperCase();
     const linked = mockNairobiParcels.features.find((f) => f.properties.id === linkedId);
-    if (linked) handleSelect(linked.properties.id);
+    if (linked) handleParcelSelect(linked.properties.id);
   }
 
   function handleLayerChange(key: LayerKey, visible: boolean) {
@@ -59,18 +96,19 @@ export default function Home() {
 
   function handleCorridorChange(next: Corridor | null) {
     setCorridor(next);
-    setPlace(null);
-    handleSelect(null);
+    setPinShown(false);
+    closeDrawer();
     // A fresh object, so pressing the same preset again re-centres the map.
-    setView({ ...(next ? CORRIDORS[next].view : OVERVIEW) });
+    setTarget({ kind: "preset", view: next ? CORRIDORS[next].view : OVERVIEW });
   }
 
-  function handlePlaceSelect(next: Place) {
-    const [longitude, latitude] = next.center;
+  /** Shows the place and drops a pin; the pin opens the assessment. */
+  function handlePlaceSelect({ name, center }: Place) {
     setCorridor(null);
-    handleSelect(null);
-    setPlace(next);
-    setView({ longitude, latitude, zoom: 15, pitch: 45, bearing: 0 });
+    closeDrawer();
+    setSite({ name, center });
+    setPinShown(true);
+    setTarget({ kind: "site", center, zoom: PLACE_ZOOM, besideDrawer: false });
   }
 
   return (
@@ -79,11 +117,16 @@ export default function Home() {
         parcels={mockNairobiParcels}
         basemap={basemap}
         layers={layers}
-        place={place}
-        selection={drawerOpen ? selection : null}
-        view={view}
+        site={pinShown ? site : null}
+        siteOpen={siteOpen}
+        selection={drawerOpen && drawerKind === "parcel" ? selection : null}
+        target={target}
         onReady={openLinkedParcel}
-        onSelect={handleSelect}
+        onSelect={handleParcelSelect}
+        onInspect={(center) => openSite({ center, name: null })}
+        onSiteOpen={() => {
+          if (site) openSite(site);
+        }}
       />
       {/* One column, so the controls shrink and scroll instead of meeting the legend.
           The bottom offset clears the attribution, which spans narrow screens. */}
@@ -98,7 +141,7 @@ export default function Home() {
           onBasemapChange={setBasemap}
           onLayerChange={handleLayerChange}
           onCorridorChange={handleCorridorChange}
-          onParcelSelect={handleSelect}
+          onParcelSelect={handleParcelSelect}
           onPlaceSelect={handlePlaceSelect}
         />
         {/* Expanded controls need the whole height of a phone. */}
@@ -106,7 +149,7 @@ export default function Home() {
           <MapLegend basemap={basemap} layers={layers} />
         </div>
       </div>
-      <ParcelDrawer parcel={parcel} open={drawerOpen} onClose={() => handleSelect(null)} />
+      <ParcelDrawer content={drawerContent()} open={drawerOpen} onClose={closeDrawer} />
     </main>
   );
 }

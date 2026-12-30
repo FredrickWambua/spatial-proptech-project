@@ -117,7 +117,7 @@ export function LayerControls({
         <div className="min-w-0 flex-1">
           <h1 className="text-base font-semibold">Nairobi Spatial Explorer</h1>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Demo parcels with illustrative metrics
+            Click the map to assess any site. Demo parcels use illustrative metrics.
           </p>
         </div>
         <Button

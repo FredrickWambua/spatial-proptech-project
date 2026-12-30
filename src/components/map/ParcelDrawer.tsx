@@ -1,13 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, CircleCheck, Link } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Link } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import {
   Sheet,
@@ -16,30 +14,29 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
 import { amenities, majorRoads, transitStops, watercourses } from "@/data/nairobiContext";
 import { writeParcelParam } from "@/lib/parcelUrl";
-import { analyseParcel, formatDistance } from "@/lib/spatial";
-import { submitSitePackRequest } from "@/lib/supabase";
-import type { ParcelFeature, Proximity, RiskLevel } from "@/types/spatial";
+import { analyseParcel } from "@/lib/spatial";
+import type { CustomSite, ParcelFeature } from "@/types/spatial";
 import { CORRIDORS } from "./constants";
-
-const RISK_STYLES: Record<RiskLevel, string> = {
-  low: "bg-emerald-100 text-emerald-900",
-  moderate: "bg-amber-100 text-amber-900",
-  high: "bg-red-100 text-red-900",
-};
+import { DistanceRow, RISK_STYLES, Row, Section } from "./DrawerParts";
+import { LeadForm } from "./LeadForm";
+import { SiteDetails } from "./SiteDetails";
 
 const number = new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 });
 const sqm = (value: number) => `${number.format(value)} m²`;
 
 interface ParcelDrawerProps {
-  parcel: ParcelFeature | null;
+  /** A listed parcel, a custom site, or null before the first selection. */
+  content:
+    | { kind: "parcel"; parcel: ParcelFeature }
+    | { kind: "site"; site: CustomSite }
+    | null;
   open: boolean;
   onClose: () => void;
 }
 
-export function ParcelDrawer({ parcel, open, onClose }: ParcelDrawerProps) {
+export function ParcelDrawer({ content, open, onClose }: ParcelDrawerProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   return (
     // Non-modal, so the map stays usable and another parcel can be picked directly.
@@ -63,7 +60,12 @@ export function ParcelDrawer({ parcel, open, onClose }: ParcelDrawerProps) {
         showOverlay={false}
         className="gap-0 outline-none bg-popover/90 backdrop-blur-md data-[side=right]:w-full data-[side=right]:sm:max-w-[440px]"
       >
-        {parcel && <ParcelDetails key={parcel.properties.id} parcel={parcel} />}
+        {content?.kind === "parcel" && (
+          <ParcelDetails key={content.parcel.properties.id} parcel={content.parcel} />
+        )}
+        {content?.kind === "site" && (
+          <SiteDetails key={content.site.center.join()} site={content.site} />
+        )}
       </SheetContent>
     </Sheet>
   );
@@ -138,7 +140,12 @@ function ParcelDetails({ parcel }: { parcel: ParcelFeature }) {
         </Section>
 
         <Separator />
-        <LeadForm parcelId={id} parcelName={name} />
+        <LeadForm
+          subject={name}
+          title="Request site pack"
+          submitLabel="Request site pack"
+          target={{ parcel_id: id }}
+        />
       </div>
     </div>
   );
@@ -170,130 +177,5 @@ function CopyLinkButton({ parcelId }: { parcelId: string }) {
       {copied ? <Check aria-hidden /> : <Link aria-hidden />}
       {copied ? "Copied" : "Copy link"}
     </Button>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h3 className="mb-1 font-medium">{title}</h3>
-      {children}
-    </section>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-1.5">
-      <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className="text-right tabular-nums">{children}</span>
-    </div>
-  );
-}
-
-function DistanceRow({ label, place }: { label: string; place: Proximity | null }) {
-  return (
-    <Row label={label}>
-      {place ? `${place.name}, ${formatDistance(place.distanceM)}` : "None mapped"}
-    </Row>
-  );
-}
-
-type FormStatus = "idle" | "sending" | "sent" | "failed";
-
-function LeadForm({ parcelId, parcelName }: { parcelId: string; parcelName: string }) {
-  const [status, setStatus] = useState<FormStatus>("idle");
-  const [nameError, setNameError] = useState(false);
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const read = (field: string) => String(form.get(field) ?? "").trim();
-    // Native validation counts spaces, so check the trimmed name.
-    if (read("name").length < 2) {
-      setNameError(true);
-      return;
-    }
-    setNameError(false);
-    setStatus("sending");
-    try {
-      await submitSitePackRequest({
-        parcel_id: parcelId,
-        full_name: read("name"),
-        email: read("email"),
-        phone: read("phone") || null,
-        message: read("message") || null,
-      });
-      setStatus("sent");
-    } catch (error) {
-      console.error("Site pack request failed:", error);
-      setStatus("failed");
-    }
-  }
-
-  if (status === "sent") {
-    return (
-      <div role="status" className="flex gap-3 rounded-lg bg-emerald-50 p-4 text-emerald-950">
-        <CircleCheck aria-hidden className="size-5 shrink-0" />
-        <div>
-          <p className="font-medium">Request received</p>
-          <p className="mt-1">We have your details and your request for {parcelName}.</p>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-3">
-      <div>
-        <h3 className="font-medium">Request site pack</h3>
-        <p className="text-xs text-muted-foreground">
-          Leave your details to ask for more information on {parcelName}.
-        </p>
-      </div>
-      <Field id="lead-name" label="Full name">
-        <Input
-          id="lead-name"
-          name="name"
-          autoComplete="name"
-          required
-          minLength={2}
-          maxLength={120}
-          aria-invalid={nameError}
-          aria-describedby={nameError ? "lead-name-error" : undefined}
-        />
-        {nameError && (
-          <p id="lead-name-error" role="alert" className="text-xs text-destructive">
-            Enter your full name.
-          </p>
-        )}
-      </Field>
-      <Field id="lead-email" label="Email">
-        <Input id="lead-email" name="email" type="email" autoComplete="email" required maxLength={254} />
-      </Field>
-      <Field id="lead-phone" label="Phone (optional)">
-        <Input id="lead-phone" name="phone" type="tel" autoComplete="tel" maxLength={32} placeholder="+254" />
-      </Field>
-      <Field id="lead-message" label="What are you planning? (optional)">
-        <Textarea id="lead-message" name="message" maxLength={1000} />
-      </Field>
-      {status === "failed" && (
-        <p role="alert" className="text-destructive">
-          Your request was not sent. Your details are still here, so please try again.
-        </p>
-      )}
-      <Button type="submit" size="lg" className="w-full" disabled={status === "sending"}>
-        {status === "sending" ? "Sending…" : "Request site pack"}
-      </Button>
-    </form>
-  );
-}
-
-function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children}
-    </div>
   );
 }

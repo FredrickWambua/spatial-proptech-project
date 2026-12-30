@@ -6,8 +6,8 @@ import { Search, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MIN_PLACE_QUERY, searchPlaces } from "@/lib/geocoding";
-import { matchesParcel } from "@/lib/parcelSearch";
+import { canSearchWhileTyping, MIN_PLACE_QUERY, searchPlaces } from "@/lib/geocoding";
+import { matchesParcel, matchLandmarks } from "@/lib/parcelSearch";
 import type { ParcelCollection, Place } from "@/types/spatial";
 
 const TYPING_PAUSE_MS = 300;
@@ -18,6 +18,8 @@ interface SearchResult {
   code?: string;
   lines: string[];
   select: () => void;
+  /** The choice refines this list instead of picking a destination. */
+  keepOpen?: boolean;
 }
 
 interface ResultGroup {
@@ -39,8 +41,11 @@ export function ParcelSearch({ parcels, onParcelSelect, onPlaceSelect }: ParcelS
     places: [],
   });
 
+  const [requested, setRequested] = useState("");
+
   const text = query.trim();
-  const searchesPlaces = text.length >= MIN_PLACE_QUERY;
+  const longEnough = text.length >= MIN_PLACE_QUERY;
+  const searchesPlaces = longEnough && (canSearchWhileTyping || requested === text);
 
   useEffect(() => {
     if (!searchesPlaces) return;
@@ -64,9 +69,27 @@ export function ParcelSearch({ parcels, onParcelSelect, onPlaceSelect }: ParcelS
 
   // Places from an earlier query are never offered for the current one.
   const placesReady = found.query === text;
+  const toResult = (place: Place): SearchResult => ({
+    id: place.id,
+    title: place.name,
+    lines: [place.context],
+    select: () => onPlaceSelect(place),
+  });
+  const lookupResults: SearchResult[] =
+    longEnough && !searchesPlaces
+      ? [
+          {
+            id: "request-lookup",
+            title: `Search OpenStreetMap for “${text}”`,
+            lines: [],
+            select: () => setRequested(text),
+            keepOpen: true,
+          },
+        ]
+      : (placesReady && searchesPlaces ? found.places : []).map(toResult);
   const groups: ResultGroup[] = [
     {
-      label: "Parcels",
+      label: "Featured Demo Parcels",
       items: parcels.features
         .filter((parcel) => matchesParcel(parcel, text))
         .map(({ properties: { id, name, address, zoning } }) => ({
@@ -78,13 +101,8 @@ export function ParcelSearch({ parcels, onParcelSelect, onPlaceSelect }: ParcelS
         })),
     },
     {
-      label: "Places",
-      items: (placesReady && searchesPlaces ? found.places : []).map((place) => ({
-        id: place.id,
-        title: place.name,
-        lines: [place.context],
-        select: () => onPlaceSelect(place),
-      })),
+      label: "Nairobi & Kiambu Locations",
+      items: [...(longEnough ? matchLandmarks(text).map(toResult) : []), ...lookupResults],
     },
   ].filter(({ items }) => items.length > 0);
 
@@ -153,7 +171,10 @@ export function ParcelSearch({ parcels, onParcelSelect, onPlaceSelect }: ParcelS
                       <Autocomplete.Item
                         key={result.id}
                         value={result}
-                        onClick={result.select}
+                        onClick={(event) => {
+                          if (result.keepOpen) event.preventBaseUIHandler();
+                          result.select();
+                        }}
                         className="cursor-pointer rounded-md px-2 py-1.5 outline-none select-none data-highlighted:bg-accent"
                       >
                         <span className="flex items-baseline justify-between gap-2 text-sm font-medium">

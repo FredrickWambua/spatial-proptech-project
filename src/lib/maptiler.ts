@@ -9,6 +9,7 @@ function readKey(): string | null {
 }
 
 const key = readKey();
+export const hasMaptilerKey = key !== null;
 
 /** Full API URL with the key added, or null when no MapTiler key is configured. */
 export function maptilerUrl(path: string, params: Record<string, string> = {}): string | null {
