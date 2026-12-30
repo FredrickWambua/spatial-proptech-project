@@ -46,7 +46,12 @@ export function ParcelDrawer({ parcel, open, onClose }: ParcelDrawerProps) {
       open={open}
       modal={false}
       disablePointerDismissal
-      onOpenChange={(next) => {
+      onOpenChange={(next, details) => {
+        // The parcel search claims Escape while it has text to clear.
+        if (details.reason === "escape-key" && details.event.defaultPrevented) {
+          details.cancel();
+          return;
+        }
         if (!next) onClose();
       }}
     >

@@ -16,8 +16,15 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
-import type { BasemapMode, Corridor, LayerKey, LayerVisibility } from "@/types/spatial";
+import type {
+  BasemapMode,
+  Corridor,
+  LayerKey,
+  LayerVisibility,
+  ParcelCollection,
+} from "@/types/spatial";
 import { COLORS, CORRIDOR_VIEWS, FLOOD_BANDS_M, WALK_BANDS_M } from "./constants";
+import { ParcelSearch } from "./ParcelSearch";
 
 interface LayerOption {
   key: LayerKey;
@@ -66,6 +73,7 @@ const BASEMAP_OPTIONS: { mode: BasemapMode; label: string; icon: LucideIcon }[] 
 const CORRIDORS = Object.keys(CORRIDOR_VIEWS) as Corridor[];
 
 interface LayerControlsProps {
+  parcels: ParcelCollection;
   /** Phones only: wider screens always show the full panel. */
   expanded: boolean;
   basemap: BasemapMode;
@@ -76,9 +84,11 @@ interface LayerControlsProps {
   onLayerChange: (key: LayerKey, visible: boolean) => void;
   /** null shows every corridor. */
   onCorridorChange: (corridor: Corridor | null) => void;
+  onParcelSelect: (parcelId: string) => void;
 }
 
 export function LayerControls({
+  parcels,
   expanded,
   basemap,
   layers,
@@ -87,6 +97,7 @@ export function LayerControls({
   onBasemapChange,
   onLayerChange,
   onCorridorChange,
+  onParcelSelect,
 }: LayerControlsProps) {
   return (
     <section
@@ -112,6 +123,8 @@ export function LayerControls({
           <ChevronDown className={cn("transition-transform", expanded && "rotate-180")} />
         </Button>
       </div>
+
+      <ParcelSearch parcels={parcels} onSelect={onParcelSelect} />
 
       <div id="map-options" className={cn("md:block", !expanded && "hidden")}>
         <div

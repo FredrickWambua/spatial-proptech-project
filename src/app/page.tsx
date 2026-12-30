@@ -9,7 +9,7 @@ import { MapLegend } from "@/components/map/MapLegend";
 import { ParcelDrawer } from "@/components/map/ParcelDrawer";
 import { mockNairobiParcels } from "@/data/mockNairobiParcels";
 import { readParcelParam, writeParcelParam } from "@/lib/parcelUrl";
-import type { BasemapMode, Corridor, LayerKey } from "@/types/spatial";
+import type { BasemapMode, Corridor, LayerKey, ParcelSelection } from "@/types/spatial";
 
 // MapLibre needs window and WebGL, so it never renders on the server.
 const MapCanvas = dynamic(() => import("@/components/map/MapCanvas"), {
@@ -28,14 +28,15 @@ export default function Home() {
   const [corridor, setCorridor] = useState<Corridor | null>(null);
   const [view, setView] = useState(OVERVIEW);
   // The last parcel is kept while the drawer closes, so its content does not vanish mid-animation.
-  const [parcelId, setParcelId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<ParcelSelection | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const parcel =
-    mockNairobiParcels.features.find((f) => f.properties.id === parcelId) ?? null;
+    mockNairobiParcels.features.find((f) => f.properties.id === selection?.id) ?? null;
 
   const handleSelect = useCallback((id: string | null) => {
-    if (id) setParcelId(id);
+    // A fresh object, so picking the open parcel again re-centres the map.
+    if (id) setSelection({ id });
     setDrawerOpen(id !== null);
     setControlsExpanded(false);
     // Only a copied or opened link puts the parcel in the URL; after that, keep it true.
@@ -65,7 +66,7 @@ export default function Home() {
         parcels={mockNairobiParcels}
         basemap={basemap}
         layers={layers}
-        selectedId={drawerOpen ? parcelId : null}
+        selection={drawerOpen ? selection : null}
         view={view}
         onReady={openLinkedParcel}
         onSelect={handleSelect}
@@ -74,6 +75,7 @@ export default function Home() {
           The bottom offset clears the attribution, which spans narrow screens. */}
       <div className="pointer-events-none absolute top-3 bottom-20 left-3 z-10 flex max-w-[calc(100vw-1.5rem)] flex-col items-start justify-between gap-3 md:bottom-12 xl:bottom-3">
         <LayerControls
+          parcels={mockNairobiParcels}
           expanded={controlsExpanded}
           basemap={basemap}
           layers={layers}
@@ -82,6 +84,7 @@ export default function Home() {
           onBasemapChange={setBasemap}
           onLayerChange={handleLayerChange}
           onCorridorChange={handleCorridorChange}
+          onParcelSelect={handleSelect}
         />
         {/* Expanded controls need the whole height of a phone. */}
         <div className={controlsExpanded ? "hidden md:contents" : "contents"}>

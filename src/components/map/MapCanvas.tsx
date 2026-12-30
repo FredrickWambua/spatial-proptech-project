@@ -22,6 +22,7 @@ import type {
   LayerVisibility,
   ParcelCollection,
   ParcelMapProperties,
+  ParcelSelection,
 } from "@/types/spatial";
 import { pickStyle } from "./basemaps";
 import {
@@ -47,7 +48,7 @@ const PARCEL_ZOOM = 16.5;
 const DRAWER_WIDTH_PX = 440;
 const CONTROLS_WIDTH_PX = 300;
 /** Phones: the collapsed controls above, the legend and attribution below. */
-const PHONE_TOP_PX = 80;
+const PHONE_TOP_PX = 125;
 const PHONE_BOTTOM_PX = 110;
 
 /** Keeps the camera target clear of the floating panels. */
@@ -77,7 +78,8 @@ interface MapCanvasProps {
   parcels: ParcelCollection;
   basemap: BasemapMode;
   layers: LayerVisibility;
-  selectedId: string | null;
+  /** The camera flies to the parcel whenever this object changes. */
+  selection: ParcelSelection | null;
   /** The camera flies whenever this object changes. */
   view: CameraView;
   /** Called once, when the camera can be moved. */
@@ -93,11 +95,12 @@ export default function MapCanvas({
   parcels,
   basemap,
   layers,
-  selectedId,
+  selection,
   view,
   onReady,
   onSelect,
 }: MapCanvasProps) {
+  const selectedId = selection?.id ?? null;
   const mapRef = useRef<MapRef>(null);
   const styleReady = useRef(false);
   const [failedStyles, setFailedStyles] = useState<string[]>([]);
@@ -142,7 +145,7 @@ export default function MapCanvas({
   }, [view]);
 
   useEffect(() => {
-    const parcel = parcels.features.find((f) => f.properties.id === selectedId);
+    const parcel = parcels.features.find((f) => f.properties.id === selection?.id);
     const map = mapRef.current;
     if (!parcel || !map) return;
     map.flyTo({
@@ -151,7 +154,7 @@ export default function MapCanvas({
       padding: panelPadding(true),
       duration: 1800,
     });
-  }, [selectedId, parcels]);
+  }, [selection, parcels]);
 
   const handleClick = useCallback(
     (event: MapLayerMouseEvent) => {

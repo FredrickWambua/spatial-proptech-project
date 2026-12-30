@@ -54,6 +54,10 @@ export interface ParcelMapProperties {
   floodLevel: RiskLevel;
 }
 
+export interface ParcelSelection {
+  id: string;
+}
+
 export interface NamedPlace {
   name: string;
 }
