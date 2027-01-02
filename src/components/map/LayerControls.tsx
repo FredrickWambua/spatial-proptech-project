@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ChevronDown } from "lucide-react";
 import { cn } from "cn";
 
@@ -66,6 +67,12 @@ export function LayerControls({
           <p className="mt-0.5 text-xs text-muted-foreground">
             Click the map to assess any site. Demo parcels are fictional.
           </p>
+          <Link
+            href="/login"
+            className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          >
+            Developer sign in
+          </Link>
         </div>
         <Button
           variant="ghost"

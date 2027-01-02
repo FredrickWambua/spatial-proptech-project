@@ -6,6 +6,9 @@
 --   status      available, reserved or sold
 --   price_kes   optional whole number
 --
+-- If the client has registered, set client_slug to the slug of their workspace, shown in the
+-- organisations table. Confirm with them that the workspace is theirs: its members see the leads.
+--
 -- Running it again updates plots with the same code. It never deletes a plot.
 -- Use only outlines the client has permission to publish.
 

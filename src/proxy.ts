@@ -1,4 +1,7 @@
+import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+
+import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
 
 const ORIGIN_PATTERN = /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/;
 
@@ -24,7 +27,7 @@ async function readAllowedOrigins(slug: string): Promise<string[]> {
 }
 
 /** Lets each sales map be embedded only on its client's websites. */
-export async function proxy(request: NextRequest) {
+async function embedProxy(request: NextRequest) {
   const slug = request.nextUrl.pathname.split("/")[2];
   // The demo is fictional, so anyone may embed it.
   const sources = slug === "demo" ? ["*"] : ["'self'", ...(await readAllowedOrigins(slug))];
@@ -33,4 +36,55 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
-export const config = { matcher: "/embed/:slug" };
+/**
+ * Refreshes the session, which pages cannot do, and sends people to the right page early.
+ * This is a convenience, not the access check: pages, actions and RLS each verify access.
+ */
+async function accountProxy(request: NextRequest) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  let response = NextResponse.next({ request });
+  if (url && key) {
+    const supabase = createServerClient(url, key, {
+      cookieOptions: AUTH_COOKIE_OPTIONS,
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll(cookiesToSet, headers) {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+          response = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            response.cookies.set(name, value, options),
+          );
+          // Stops shared caches from storing a response that carries a session.
+          Object.entries(headers).forEach(([name, value]) => response.headers.set(name, value));
+        },
+      },
+    });
+    const { data } = await supabase.auth.getClaims();
+    const { pathname } = request.nextUrl;
+    const isSignInPage = pathname === "/login" || pathname === "/register";
+    // Server actions post to the page they are on and do their own redirects.
+    if (request.method === "GET" && isSignInPage === Boolean(data)) {
+      const redirect = NextResponse.redirect(
+        new URL(isSignInPage ? "/workspace" : "/login", request.url),
+      );
+      response.headers.forEach((value, name) => {
+        if (!name.startsWith("x-middleware")) redirect.headers.set(name, value);
+      });
+      response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+      response = redirect;
+    }
+  }
+  response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+  return response;
+}
+
+export function proxy(request: NextRequest) {
+  return request.nextUrl.pathname.startsWith("/embed/")
+    ? embedProxy(request)
+    : accountProxy(request);
+}
+
+export const config = {
+  matcher: ["/embed/:slug", "/login", "/register", "/onboarding", "/workspace/:path*"],
+};
