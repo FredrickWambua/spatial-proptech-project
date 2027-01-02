@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 import { AUTH_COOKIE_OPTIONS } from "@/lib/authCookies";
+import { INVITATION_COOKIE } from "@/modules/organisation/constants";
 
 const ORIGIN_PATTERN = /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/;
 
@@ -62,9 +63,10 @@ async function accountProxy(request: NextRequest) {
     });
     const { data } = await supabase.auth.getClaims();
     const { pathname } = request.nextUrl;
-    const isSignInPage = pathname === "/login" || pathname === "/register";
+    const isSignInPage = ["/login", "/register", "/forgot-password"].includes(pathname);
+    const invitation = pathname.startsWith("/invite/") ? pathname.split("/")[2] : null;
     // Server actions post to the page they are on and do their own redirects.
-    if (request.method === "GET" && isSignInPage === Boolean(data)) {
+    if (request.method === "GET" && !invitation && isSignInPage === Boolean(data)) {
       const redirect = NextResponse.redirect(
         new URL(isSignInPage ? "/workspace" : "/login", request.url),
       );
@@ -73,6 +75,14 @@ async function accountProxy(request: NextRequest) {
       });
       response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
       response = redirect;
+    }
+    // Remembered through signing in or registering, then used once.
+    if (request.method === "GET" && invitation && !data) {
+      response.cookies.set(INVITATION_COOKIE, invitation, {
+        ...AUTH_COOKIE_OPTIONS,
+        sameSite: "lax",
+        maxAge: 60 * 60 * 24,
+      });
     }
   }
   response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
@@ -86,5 +96,14 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/embed/:slug", "/login", "/register", "/onboarding", "/workspace/:path*"],
+  matcher: [
+    "/embed/:slug",
+    "/login",
+    "/register",
+    "/forgot-password",
+    "/reset-password",
+    "/invite/:token",
+    "/onboarding",
+    "/workspace/:path*",
+  ],
 };

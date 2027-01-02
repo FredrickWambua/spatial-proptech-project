@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { createSupabaseServerClient } from "@/lib/supabaseServer";
+import { afterSignIn } from "./afterSignIn";
 import { MIN_PASSWORD_LENGTH } from "./constants";
 import { getActiveOrganisation, requireUser } from "./session";
 
@@ -22,6 +23,7 @@ const AUTH_ERRORS: Record<string, string> = {
   email_not_confirmed: "Confirm your email first. The link is in the message we sent you.",
   email_address_invalid: "Enter a valid email address.",
   weak_password: "Choose a stronger password.",
+  same_password: "Choose a password you have not used here before.",
   user_already_exists: "You already have an account. Sign in instead.",
   over_request_rate_limit: "Too many attempts. Wait a few minutes and try again.",
   over_email_send_rate_limit: "Too many emails sent. Wait a while and try again.",
@@ -46,7 +48,7 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: authError(error), value: email };
-  redirect("/workspace");
+  redirect(await afterSignIn());
 }
 
 export async function register(_: FormState, form: FormData): Promise<FormState> {
@@ -68,7 +70,33 @@ export async function register(_: FormState, form: FormData): Promise<FormState>
   // No session means Supabase wants the email confirmed first. It answers the same way for
   // an address that is already registered, so this never reveals who has an account.
   if (!data.session) return { sentTo: email };
-  redirect("/onboarding");
+  redirect(await afterSignIn());
+}
+
+export async function requestPasswordReset(_: FormState, form: FormData): Promise<FormState> {
+  const email = read(form, "email").trim();
+  if (!email) return { error: "Enter your email." };
+  const origin = (await headers()).get("origin");
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/confirm`,
+  });
+  // Supabase does not report unknown addresses, so this never reveals who has an account.
+  return error ? { error: authError(error), value: email } : { sentTo: email };
+}
+
+export async function setPassword(_: FormState, form: FormData): Promise<FormState> {
+  await requireUser();
+  const password = read(form, "password");
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return { error: `Use at least ${MIN_PASSWORD_LENGTH} characters.` };
+  }
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) return { error: authError(error) };
+  // Whoever else knew the old password should not stay signed in.
+  await supabase.auth.signOut({ scope: "others" });
+  redirect("/workspace");
 }
 
 export async function signOut(): Promise<void> {

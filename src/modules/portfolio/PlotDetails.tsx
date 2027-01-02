@@ -21,10 +21,12 @@ const longDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone:
 interface PlotDetailsProps {
   map: SalesMapData;
   plot: SalesMapData["plots"]["features"][number];
+  /** The team is checking the map, so enquiries are not sent. */
+  preview: boolean;
 }
 
 /** Mount with a key per plot, so the form never carries over. */
-export function PlotDetails({ map, plot }: PlotDetailsProps) {
+export function PlotDetails({ map, plot, preview }: PlotDetailsProps) {
   const { code, status, statusDate, priceKes, areaSqm } = plot.properties;
   const { label, color } = SALES_STATUS[status];
 
@@ -113,11 +115,14 @@ export function PlotDetails({ map, plot }: PlotDetailsProps) {
             consentText={consentText}
             sentMessage={
               map.demo
-                ? "On a live map this goes to the developer's sales team. Nothing was sent or saved."
-                : undefined
+                ? "This is a demo. On a live map this goes to the developer's sales team."
+                : preview
+                  ? "This is a preview. Enquiries work on the public map."
+                  : undefined
             }
             onSend={async (contact) => {
-              if (!map.demo) await submitSalesLead(map.slug, code, consentText, contact);
+              if (!map.demo && !preview)
+                await submitSalesLead(map.slug, code, consentText, contact);
             }}
           />
         )}

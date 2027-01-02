@@ -23,8 +23,8 @@ export function AuthForm({ mode }: { mode: keyof typeof MODES }) {
       <div role="status" className="rounded-lg bg-muted p-4 text-sm">
         <p className="font-medium">Check your email</p>
         <p className="mt-1">
-          If {state.sentTo} is new here, we have sent it a link. Open it in this browser to
-          finish. If you already have an account, sign in instead.
+          If {state.sentTo} is new here, we have sent it a link. Open it in this browser to finish.
+          If you already have an account, sign in instead.
         </p>
       </div>
     );

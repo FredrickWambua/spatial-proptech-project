@@ -14,14 +14,19 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         {searchParams.then(({ link }) =>
           link === "failed" ? (
             <p role="status" className="mb-4 rounded-lg bg-muted p-3 text-sm">
-              We could not sign you in from that link. Your email may still be confirmed, so try
-              signing in. If that fails, register again for a new link.
+              We could not sign you in from that link. Links expire, and work only in the browser
+              that asked for them. Try signing in. If that fails, ask for a new link.
             </p>
           ) : null,
         )}
       </Suspense>
       <AuthForm mode="login" />
-      <p className="mt-4 text-sm text-muted-foreground">
+      <p className="mt-4 text-sm">
+        <Link href="/forgot-password" className="underline underline-offset-4">
+          Forgot your password?
+        </Link>
+      </p>
+      <p className="mt-2 text-sm text-muted-foreground">
         New here?{" "}
         <Link href="/register" className="text-foreground underline underline-offset-4">
           Create an account

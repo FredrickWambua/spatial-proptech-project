@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
+import Link from "next/link";
 import { useRef, useState, type CSSProperties } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -34,7 +35,13 @@ function textOn(hex: string): string {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000000" : "#ffffff";
 }
 
-export function SalesMap({ map }: { map: SalesMapData }) {
+interface SalesMapProps {
+  map: SalesMapData;
+  /** Set when the team is checking the map: where to go back to. Enquiries are not sent. */
+  previewOf?: string;
+}
+
+export function SalesMap({ map, previewOf }: SalesMapProps) {
   const [basemap, setBasemap] = useState<BasemapMode>("map");
   const [layers, setLayers] = useState(DEFAULT_LAYERS);
   const [highlighted, setHighlighted] = useState<SalesStatus | null>(null);
@@ -92,6 +99,14 @@ export function SalesMap({ map }: { map: SalesMapData }) {
           </div>
 
           <div className="space-y-3 p-3">
+            {previewOf && (
+              <p className="text-xs">
+                Preview for your team.{" "}
+                <Link href={previewOf} className="underline underline-offset-4">
+                  Back to the project
+                </Link>
+              </p>
+            )}
             <div
               role="group"
               aria-label="Highlight plots by status"
@@ -162,7 +177,14 @@ export function SalesMap({ map }: { map: SalesMapData }) {
           style={brand}
           className="gap-0 outline-none bg-popover/95 backdrop-blur-md data-[side=right]:w-full data-[side=right]:sm:max-w-[440px]"
         >
-          {plot && <PlotDetails key={plot.properties.code} map={map} plot={plot} />}
+          {plot && (
+            <PlotDetails
+              key={plot.properties.code}
+              map={map}
+              plot={plot}
+              preview={previewOf !== undefined}
+            />
+          )}
         </SheetContent>
       </Sheet>
     </main>

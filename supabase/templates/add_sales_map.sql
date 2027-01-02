@@ -46,8 +46,10 @@ declare
   org uuid;
   project uuid;
 begin
-  insert into public.organisations (name, slug) values (client_name, client_slug)
-  on conflict (slug) do update set name = excluded.name
+  -- Running this is our approval of the client, so their published maps are public.
+  insert into public.organisations (name, slug, is_approved)
+  values (client_name, client_slug, true)
+  on conflict (slug) do update set name = excluded.name, is_approved = true
   returning id into org;
 
   if exists (

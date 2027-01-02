@@ -65,7 +65,7 @@ export function LeadForm({
       <div role="status" className="flex gap-3 rounded-lg bg-emerald-50 p-4 text-emerald-950">
         <CircleCheck aria-hidden className="size-5 shrink-0" />
         <div>
-          <p className="font-medium">{sentMessage ? "Demo only" : "Request received"}</p>
+          <p className="font-medium">{sentMessage ? "Nothing was sent" : "Request received"}</p>
           <p className="mt-1">
             {sentMessage ?? `We have your details and your request for ${subject}.`}
           </p>
