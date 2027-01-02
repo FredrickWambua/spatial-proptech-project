@@ -17,14 +17,12 @@ import {
 import { amenities, majorRoads, transitStops, watercourses } from "@/data/nairobiContext";
 import { writeParcelParam } from "@/lib/parcelUrl";
 import { analyseParcel } from "@/lib/spatial";
+import { submitSitePackRequest } from "@/lib/supabase";
+import { IndicatorGroups, parcelIndicators } from "@/modules/assess";
 import type { CustomSite, ParcelFeature } from "@/types/spatial";
-import { CORRIDORS } from "./constants";
-import { DistanceRow, RISK_STYLES, Row, Section } from "./DrawerParts";
+import { CORRIDORS, WATERCOURSE_BANDS_M } from "./constants";
 import { LeadForm } from "./LeadForm";
 import { SiteDetails } from "./SiteDetails";
-
-const number = new Intl.NumberFormat("en-KE", { maximumFractionDigits: 0 });
-const sqm = (value: number) => `${number.format(value)} m²`;
 
 interface ParcelDrawerProps {
   /** A listed parcel, a custom site, or null before the first selection. */
@@ -72,11 +70,19 @@ export function ParcelDrawer({ content, open, onClose }: ParcelDrawerProps) {
 }
 
 function ParcelDetails({ parcel }: { parcel: ParcelFeature }) {
-  const { id, name, corridor, address, areaSqm, zoning, floodRisk, greenCanopy } =
-    parcel.properties;
-  const analysis = useMemo(
+  const { id, name, corridor, address } = parcel.properties;
+  const indicators = useMemo(
     () =>
-      analyseParcel(parcel, { roads: majorRoads, watercourses, transitStops, amenities }),
+      parcelIndicators(
+        parcel.properties,
+        analyseParcel(parcel, {
+          roads: majorRoads,
+          watercourses,
+          transitStops,
+          amenities,
+          watercourseBandsM: WATERCOURSE_BANDS_M,
+        }),
+      ),
     [parcel],
   );
 
@@ -89,6 +95,7 @@ function ParcelDetails({ parcel }: { parcel: ParcelFeature }) {
         </div>
         <SheetDescription>{address}</SheetDescription>
         <div className="mt-2 flex flex-wrap gap-1.5">
+          <Badge>Demo</Badge>
           <Badge variant="secondary">{corridor}</Badge>
           <Badge variant="secondary">{CORRIDORS[corridor].county}</Badge>
           <Badge variant="outline">{id}</Badge>
@@ -96,55 +103,19 @@ function ParcelDetails({ parcel }: { parcel: ParcelFeature }) {
       </SheetHeader>
 
       <div className="space-y-5 px-4 pb-6">
-        <Section title="Plot and zoning">
-          <Row label="Plot area">
-            {sqm(areaSqm)} ({analysis.areaAcres.toFixed(2)} acres)
-          </Row>
-          <Row label="Zone">
-            {zoning.code}, {zoning.use}
-          </Row>
-          <Row label="Plot ratio">{zoning.plotRatio}</Row>
-          <Row label="Buildable floor area">{sqm(analysis.buildableGfaSqm)}</Row>
-          <Row label="Maximum footprint">
-            {sqm(analysis.maxFootprintSqm)} ({zoning.groundCoveragePct}%)
-          </Row>
-          <Row label="Maximum height">{zoning.maxFloors} floors</Row>
-        </Section>
+        <p className="rounded-lg bg-muted px-3 py-2 text-xs">
+          This parcel is fictional, including its outline, zoning and canopy figures. Select any row
+          to see its source, method and limitations.
+        </p>
 
-        <Section title="Environment">
-          <Row label="Flood risk">
-            <Badge className={RISK_STYLES[floodRisk.level]}>
-              {floodRisk.level[0].toUpperCase() + floodRisk.level.slice(1)}, {floodRisk.score}/100
-            </Badge>
-          </Row>
-          <Row label="Canopy cover">{greenCanopy.coverPct}%</Row>
-          <Row label="Mean NDVI">{greenCanopy.ndvi.toFixed(2)}</Row>
-          <p className="pt-2 text-xs text-muted-foreground">{floodRisk.note}</p>
-        </Section>
-
-        <Section title="Proximity">
-          <DistanceRow label="Major road" place={analysis.road} />
-          <DistanceRow label="Transit stop" place={analysis.transit} />
-          <DistanceRow label="Watercourse" place={analysis.watercourse} />
-          {analysis.amenities.map((place) => (
-            <DistanceRow
-              key={place.name}
-              label={place.kind[0].toUpperCase() + place.kind.slice(1)}
-              place={place}
-            />
-          ))}
-          <p className="pt-2 text-xs text-muted-foreground">
-            Straight-line distances from the centre of the plot to features mapped in
-            OpenStreetMap, which lists few transit stops outside central Nairobi.
-          </p>
-        </Section>
+        <IndicatorGroups groups={indicators} />
 
         <Separator />
         <LeadForm
           subject={name}
           title="Request site pack"
           submitLabel="Request site pack"
-          target={{ parcel_id: id }}
+          onSend={(contact) => submitSitePackRequest({ parcel_id: id, ...contact })}
         />
       </div>
     </div>

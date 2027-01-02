@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { submitSitePackRequest } from "@/lib/supabase";
-import type { LeadTarget } from "@/types/spatial";
+import type { LeadContact } from "@/types/spatial";
 
 type FormStatus = "idle" | "sending" | "sent" | "failed";
 
@@ -17,10 +16,22 @@ interface LeadFormProps {
   subject: string;
   title: string;
   submitLabel: string;
-  target: LeadTarget;
+  /** Agreement the visitor must tick, when the request needs one. */
+  consentText?: string;
+  /** Shown instead of the usual confirmation. */
+  sentMessage?: string;
+  /** Rejects if the request was not stored. */
+  onSend: (contact: LeadContact) => Promise<void>;
 }
 
-export function LeadForm({ subject, title, submitLabel, target }: LeadFormProps) {
+export function LeadForm({
+  subject,
+  title,
+  submitLabel,
+  consentText,
+  sentMessage,
+  onSend,
+}: LeadFormProps) {
   const [status, setStatus] = useState<FormStatus>("idle");
   const [nameError, setNameError] = useState(false);
 
@@ -36,8 +47,7 @@ export function LeadForm({ subject, title, submitLabel, target }: LeadFormProps)
     setNameError(false);
     setStatus("sending");
     try {
-      await submitSitePackRequest({
-        ...target,
+      await onSend({
         full_name: read("name"),
         email: read("email"),
         phone: read("phone") || null,
@@ -55,8 +65,10 @@ export function LeadForm({ subject, title, submitLabel, target }: LeadFormProps)
       <div role="status" className="flex gap-3 rounded-lg bg-emerald-50 p-4 text-emerald-950">
         <CircleCheck aria-hidden className="size-5 shrink-0" />
         <div>
-          <p className="font-medium">Request received</p>
-          <p className="mt-1">We have your details and your request for {subject}.</p>
+          <p className="font-medium">{sentMessage ? "Demo only" : "Request received"}</p>
+          <p className="mt-1">
+            {sentMessage ?? `We have your details and your request for ${subject}.`}
+          </p>
         </div>
       </div>
     );
@@ -88,14 +100,34 @@ export function LeadForm({ subject, title, submitLabel, target }: LeadFormProps)
         )}
       </Field>
       <Field id="lead-email" label="Email">
-        <Input id="lead-email" name="email" type="email" autoComplete="email" required maxLength={254} />
+        <Input
+          id="lead-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          required
+          maxLength={254}
+        />
       </Field>
       <Field id="lead-phone" label="Phone (optional)">
-        <Input id="lead-phone" name="phone" type="tel" autoComplete="tel" maxLength={32} placeholder="+254" />
+        <Input
+          id="lead-phone"
+          name="phone"
+          type="tel"
+          autoComplete="tel"
+          maxLength={32}
+          placeholder="+254"
+        />
       </Field>
       <Field id="lead-message" label="What are you planning? (optional)">
         <Textarea id="lead-message" name="message" maxLength={1000} />
       </Field>
+      {consentText && (
+        <label className="flex items-start gap-2 text-xs">
+          <input type="checkbox" required className="mt-0.5 size-4 shrink-0 accent-primary" />
+          <span>{consentText}</span>
+        </label>
+      )}
       {status === "failed" && (
         <p role="alert" className="text-destructive">
           Your request was not sent. Your details are still here, so please try again.

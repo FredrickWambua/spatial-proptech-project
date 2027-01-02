@@ -8,6 +8,9 @@ import { featureCollection, lineString, point } from "@turf/turf";
 import type { FeatureCollection, LineString, Point } from "geojson";
 import type { Amenity, AmenityKind, NamedPlace } from "@/types/spatial";
 
+/** Date the OpenStreetMap data was extracted. */
+export const CONTEXT_VERSION = "2026-12-30";
+
 type NamedLine = [name: string, coordinates: [number, number][]];
 
 const toLines = (lines: NamedLine[]): FeatureCollection<LineString, NamedPlace> =>

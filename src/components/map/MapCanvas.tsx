@@ -2,18 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
-import * as maplibregl from "maplibre-gl";
-import {
-  Layer,
-  Map,
-  Marker,
-  NavigationControl,
-  ScaleControl,
-  Source,
-  type MapLayerMouseEvent,
-  type MapRef,
-} from "react-map-gl/maplibre";
-import "maplibre-gl/dist/maplibre-gl.css";
+import { Layer, Marker, Source, type MapLayerMouseEvent, type MapRef } from "react-map-gl/maplibre";
 import type { FeatureCollection, Polygon } from "geojson";
 
 import { parcelCenter } from "@/lib/spatial";
@@ -25,27 +14,17 @@ import type {
   ParcelMapProperties,
   ParcelSelection,
 } from "@/types/spatial";
-import { pickStyle } from "./basemaps";
+import { BaseMap } from "./BaseMap";
 import {
   CANOPY_RAMP,
   COLORS,
-  FLOOD_BANDS_M,
-  FLOOD_BANDS_URL,
   LAYER_IDS,
-  LAYER_ORDER,
   OVERLAY_THEME,
-  OVERLAY_TILES_URL,
   OVERVIEW,
   SOURCE_IDS,
-  WALK_BANDS_URL,
   type CameraTarget,
   type CameraView,
 } from "./constants";
-
-// Bundlers rewrite import.meta.url inside maplibre-gl, so it cannot find its own worker.
-maplibregl.setWorkerUrl(
-  new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href,
-);
 
 const PARCEL_ZOOM = 16.5;
 const LABEL_NAME_ZOOM = 12.8;
@@ -64,18 +43,6 @@ function panelPadding(drawerOpen: boolean) {
     left: wide ? CONTROLS_WIDTH_PX : 0,
     right: drawerOpen && window.innerWidth >= 1024 ? DRAWER_WIDTH_PX : 0,
   };
-}
-
-/**
- * react-map-gl re-adds our layers after each style load, in no guaranteed order.
- * Moving a layer fires another styledata event, so this only acts on a mismatch.
- */
-function restoreLayerOrder(map: maplibregl.Map) {
-  const current = map.getLayersOrder().filter((id) => LAYER_ORDER.includes(id));
-  const expected = LAYER_ORDER.filter((id) => current.includes(id));
-  if (expected.some((id, index) => id !== current[index])) {
-    expected.forEach((id) => map.moveLayer(id));
-  }
 }
 
 /** Presets are framed for desktop; phones need one level more context. */
@@ -99,10 +66,6 @@ interface MapCanvasProps {
   onSiteOpen: () => void;
 }
 
-const visibility = (visible: boolean) => ({
-  visibility: visible ? ("visible" as const) : ("none" as const),
-});
-
 export default function MapCanvas({
   parcels,
   basemap,
@@ -118,9 +81,6 @@ export default function MapCanvas({
 }: MapCanvasProps) {
   const selectedId = selection?.id ?? null;
   const mapRef = useRef<MapRef>(null);
-  const styleReady = useRef(false);
-  const [failedStyles, setFailedStyles] = useState<string[]>([]);
-  const mapStyle = pickStyle(basemap, failedStyles);
   const theme = OVERLAY_THEME[basemap];
   const [initialView] = useState(() => ({
     ...OVERVIEW,
@@ -140,7 +100,6 @@ export default function MapCanvas({
         properties: {
           id: properties.id,
           canopyPct: properties.greenCanopy.coverPct,
-          floodLevel: properties.floodRisk.level,
         },
       })),
     }),
@@ -192,104 +151,18 @@ export default function MapCanvas({
     [onSelect, onInspect],
   );
 
-  const handleHover = useCallback((event: MapLayerMouseEvent) => {
-    const id: unknown = event.features?.[0]?.properties.id;
-    setHoveredId(typeof id === "string" ? id : null);
-  }, []);
-
   return (
-    <Map
-      ref={mapRef}
+    <BaseMap
+      mapRef={mapRef}
+      basemap={basemap}
+      layers={layers}
       initialViewState={initialView}
-      mapStyle={mapStyle}
-      maxPitch={70}
-      minZoom={10}
-      style={{ width: "100%", height: "100%" }}
-      interactiveLayerIds={[LAYER_IDS.parcelFill]}
       cursor={hoveredId ? "pointer" : "crosshair"}
       onClick={handleClick}
-      onMouseEnter={handleHover}
-      onMouseMove={handleHover}
-      onMouseLeave={() => setHoveredId(null)}
-      onZoom={({ viewState }) => setZoomedOut(viewState.zoom < LABEL_NAME_ZOOM)}
-      onStyleData={({ target }) => {
-        restoreLayerOrder(target);
-        if (!styleReady.current) {
-          styleReady.current = true;
-          onReady();
-        }
-      }}
-      onError={({ error }) => {
-        // Request errors carry their URL, which tells a dead style from a missed tile.
-        const isStyleError =
-          !styleReady.current || ("url" in error && error.url === mapStyle);
-        if (
-          isStyleError &&
-          typeof mapStyle === "string" &&
-          pickStyle(basemap, [...failedStyles, mapStyle]) !== mapStyle
-        ) {
-          console.warn(`The ${basemap} basemap failed to load; using the fallback instead.`);
-          setFailedStyles([...failedStyles, mapStyle]);
-        } else {
-          console.error(error);
-        }
-      }}
+      onParcelHover={setHoveredId}
+      onZoom={(zoom) => setZoomedOut(zoom < LABEL_NAME_ZOOM)}
+      onReady={onReady}
     >
-      <NavigationControl position="bottom-right" visualizePitch />
-      <ScaleControl position="bottom-right" unit="metric" />
-
-      <Source id={SOURCE_IDS.transit} type="geojson" data={WALK_BANDS_URL}>
-        <Layer
-          id={LAYER_IDS.transitFill}
-          type="fill"
-          layout={visibility(layers.transit)}
-          paint={{ "fill-color": COLORS.transit, "fill-opacity": theme.transitFillOpacity }}
-        />
-        <Layer
-          id={LAYER_IDS.transitLine}
-          type="line"
-          layout={visibility(layers.transit)}
-          paint={{ "line-color": theme.transitLine, "line-width": 1.5, "line-dasharray": [3, 2] }}
-        />
-      </Source>
-
-      <Source id={SOURCE_IDS.flood} type="geojson" data={FLOOD_BANDS_URL}>
-        <Layer
-          id={LAYER_IDS.floodFill}
-          type="fill"
-          layout={visibility(layers.flood)}
-          paint={{
-            "fill-color": [
-              "case",
-              ["==", ["get", "radiusM"], FLOOD_BANDS_M.high],
-              COLORS.floodHigh,
-              COLORS.floodModerate,
-            ],
-            "fill-opacity": theme.floodOpacity,
-          }}
-        />
-      </Source>
-
-      <Source id={SOURCE_IDS.overlayTiles} type="vector" url={OVERLAY_TILES_URL}>
-        <Layer
-          id={LAYER_IDS.canopy}
-          type="fill"
-          source-layer="landcover"
-          filter={["in", ["get", "class"], ["literal", ["wood", "grass"]]]}
-          layout={visibility(layers.canopy)}
-          paint={{
-            "fill-color": theme.canopy,
-            "fill-opacity": [
-              "match",
-              ["get", "class"],
-              "wood",
-              theme.canopyWoodOpacity,
-              theme.canopyGrassOpacity,
-            ],
-          }}
-        />
-      </Source>
-
       <Source id={SOURCE_IDS.parcels} type="geojson" data={parcelData}>
         <Layer
           id={LAYER_IDS.parcelFill}
@@ -315,22 +188,6 @@ export default function MapCanvas({
           }}
         />
       </Source>
-
-      <Layer
-        id={LAYER_IDS.buildings}
-        type="fill-extrusion"
-        source={SOURCE_IDS.overlayTiles}
-        source-layer="building"
-        minzoom={13}
-        filter={["!=", ["get", "hide_3d"], true]}
-        layout={visibility(layers.buildings)}
-        paint={{
-          "fill-extrusion-color": COLORS.building,
-          "fill-extrusion-height": ["coalesce", ["get", "render_height"], 5],
-          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-          "fill-extrusion-opacity": theme.buildingOpacity,
-        }}
-      />
 
       {parcels.features.map((parcel) => {
         const { id, name } = parcel.properties;
@@ -366,6 +223,6 @@ export default function MapCanvas({
           </button>
         </Marker>
       )}
-    </Map>
+    </BaseMap>
   );
 }

@@ -2,9 +2,9 @@ import type { BasemapMode, LayerKey, LayerVisibility } from "@/types/spatial";
 import {
   CANOPY_RAMP,
   COLORS,
-  FLOOD_BANDS_M,
+  WATERCOURSE_BANDS_M,
   OVERLAY_THEME,
-  WALK_BANDS_M,
+  TRANSIT_BANDS_M,
 } from "./constants";
 
 type Fill = [background: string, opacity: number];
@@ -23,16 +23,18 @@ interface LegendGroup {
 }
 
 interface MapLegendProps {
+  /** Leave out the demo parcel entry on maps that explain their own plots. */
+  hideParcels?: boolean;
   basemap: BasemapMode;
   layers: LayerVisibility;
 }
 
-export function MapLegend({ basemap, layers }: MapLegendProps) {
+export function MapLegend({ basemap, layers, hideParcels = false }: MapLegendProps) {
   const theme = OVERLAY_THEME[basemap];
 
   const ramp = CANOPY_RAMP.map(([, color]) => color).join(", ");
   const parcels: LegendItem = {
-    label: layers.canopy ? "Parcels, low to high canopy" : "Parcels",
+    label: layers.canopy ? "Demo canopy, low to high" : "Demo parcels",
     fills: [
       [layers.canopy ? `linear-gradient(to right, ${ramp})` : COLORS.parcel, theme.parcelOpacity],
     ],
@@ -40,20 +42,20 @@ export function MapLegend({ basemap, layers }: MapLegendProps) {
   };
 
   // The wide buffers also cover the narrow ones, so the inner swatches carry both fills.
-  const floodOuter: Fill = [COLORS.floodModerate, theme.floodOpacity];
-  const walkBand: Fill = [COLORS.transit, theme.transitFillOpacity];
-  const walkOutline = { color: theme.transitLine, dashed: true };
+  const outerFill: Fill = [COLORS.watercourseOuter, theme.watercourseOpacity];
+  const transitFill: Fill = [COLORS.transit, theme.transitFillOpacity];
+  const transitOutline = { color: theme.transitLine, dashed: true };
 
   const groups: LegendGroup[] = [
     {
-      key: "flood",
-      title: "Flood and drainage",
+      key: "watercourse",
+      title: "Watercourse proximity",
       items: [
         {
-          label: `${FLOOD_BANDS_M.high} m, high proximity`,
-          fills: [floodOuter, [COLORS.floodHigh, theme.floodOpacity]],
+          label: `Within ${WATERCOURSE_BANDS_M.inner} m`,
+          fills: [outerFill, [COLORS.watercourseInner, theme.watercourseOpacity]],
         },
-        { label: `${FLOOD_BANDS_M.moderate} m, buffer zone`, fills: [floodOuter] },
+        { label: `Within ${WATERCOURSE_BANDS_M.outer} m`, fills: [outerFill] },
       ],
     },
     {
@@ -66,14 +68,14 @@ export function MapLegend({ basemap, layers }: MapLegendProps) {
     },
     {
       key: "transit",
-      title: "Transit walksheds",
+      title: "Transit, straight line",
       items: [
         {
-          label: `${WALK_BANDS_M.near} m, 5 min walk`,
-          fills: [walkBand, walkBand],
-          outline: walkOutline,
+          label: `Within ${TRANSIT_BANDS_M.near} m`,
+          fills: [transitFill, transitFill],
+          outline: transitOutline,
         },
-        { label: `${WALK_BANDS_M.far} m, 10 min walk`, fills: [walkBand], outline: walkOutline },
+        { label: `Within ${TRANSIT_BANDS_M.far} m`, fills: [transitFill], outline: transitOutline },
       ],
     },
   ];
@@ -83,11 +85,11 @@ export function MapLegend({ basemap, layers }: MapLegendProps) {
       aria-label="Map legend"
       className="pointer-events-auto shrink-0 rounded-lg border border-white/60 bg-background/90 px-3 py-2 text-xs shadow-lg backdrop-blur-md"
     >
-      <LegendRow item={parcels} base={theme.swatchBase} />
+      {!hideParcels && <LegendRow item={parcels} base={theme.swatchBase} />}
       {groups
         .filter(({ key }) => layers[key])
         .map(({ key, title, items }) => (
-          <div key={key} className="mt-2 space-y-1">
+          <div key={key} className="mt-2 space-y-1 first:mt-0">
             <h2 className="font-medium">{title}</h2>
             {items.map((item) => (
               <LegendRow key={item.label} item={item} base={theme.swatchBase} />

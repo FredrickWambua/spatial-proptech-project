@@ -1,10 +1,12 @@
 import {
   area,
+  booleanIntersects,
   buffer,
   centroid,
   convertArea,
   distance,
   featureCollection,
+  lineString,
   pointToLineDistance,
   union,
 } from "@turf/turf";
@@ -23,8 +25,8 @@ import type {
   ParcelAnalysis,
   ParcelFeature,
   Proximity,
-  RiparianStatus,
   SiteAnalysis,
+  WatercourseBand,
 } from "@/types/spatial";
 
 export function areaSqm(geometry: Polygon): number {
@@ -35,7 +37,7 @@ export function sqmToAcres(sqm: number): number {
   return convertArea(sqm, "meters", "acres");
 }
 
-export function parcelCenter(parcel: ParcelFeature): [number, number] {
+export function parcelCenter(parcel: Feature<Polygon>): [number, number] {
   const [lng, lat] = centroid(parcel).geometry.coordinates;
   return [lng, lat];
 }
@@ -52,6 +54,47 @@ export function nearestLine(
     .map((line) => ({
       name: line.properties.name,
       distanceM: pointToLineDistance(from, line, { units: "meters" }),
+    }))
+    .sort(byDistance);
+  return ranked[0] ?? null;
+}
+
+/** Shortest distance between a plot and a line, 0 if they touch. */
+function plotToLineDistance(plot: Polygon, line: Feature<LineString>): number {
+  if (booleanIntersects(plot, line)) return 0;
+  const ring = plot.coordinates[0];
+  const edge = lineString(ring);
+  // Two lines that do not cross are closest at a corner of one of them.
+  return Math.min(
+    ...ring.map((corner) => pointToLineDistance(corner, line, { units: "meters" })),
+    ...line.geometry.coordinates.map((corner) =>
+      pointToLineDistance(corner, edge, { units: "meters" }),
+    ),
+  );
+}
+
+/** Nearest line to the edge of a plot. */
+export function nearestLineToPlot(
+  parcel: Feature<Polygon>,
+  lines: FeatureCollection<LineString, NamedPlace>,
+): Proximity | null {
+  const center = parcelCenter(parcel);
+  const nearest = nearestLine(center, lines);
+  if (!nearest) return null;
+  const reachM = Math.max(
+    ...parcel.geometry.coordinates[0].map((corner) =>
+      distance(center, corner, { units: "meters" }),
+    ),
+  );
+  // Only lines this close to the centre can be nearest to the edge. The extra metre covers rounding.
+  const candidates = lines.features.filter(
+    (line) =>
+      pointToLineDistance(center, line, { units: "meters" }) <= nearest.distanceM + reachM + 1,
+  );
+  const ranked = candidates
+    .map((line) => ({
+      name: line.properties.name,
+      distanceM: plotToLineDistance(parcel.geometry, line),
     }))
     .sort(byDistance);
   return ranked[0] ?? null;
@@ -98,38 +141,41 @@ interface AnalysisContext {
   watercourses: FeatureCollection<LineString, NamedPlace>;
   transitStops: FeatureCollection<Point, NamedPlace>;
   amenities: FeatureCollection<Point, Amenity>;
+  watercourseBandsM: { inner: number; outer: number };
 }
 
-/** Distances are straight-line, measured from the parcel centroid. */
+/** Distances are straight-line, from the plot centre except where noted. */
 export function analyseParcel(
   parcel: ParcelFeature,
   context: AnalysisContext,
 ): ParcelAnalysis {
   const center = parcelCenter(parcel);
   const { areaSqm: plotSqm, zoning } = parcel.properties;
+  const watercourse = nearestLineToPlot(parcel, context.watercourses);
   return {
     areaAcres: sqmToAcres(plotSqm),
     buildableGfaSqm: plotSqm * zoning.plotRatio,
     maxFootprintSqm: plotSqm * (zoning.groundCoveragePct / 100),
     road: nearestLine(center, context.roads),
     transit: rankPoints(center, context.transitStops)[0] ?? null,
-    watercourse: nearestLine(center, context.watercourses),
+    watercourse,
+    watercourseBand: watercourseBand(watercourse, context.watercourseBandsM),
     amenities: rankPoints(center, context.amenities).slice(0, 3),
   };
 }
 
-function riparianStatus(
-  distanceM: number,
-  bandsM: { high: number; moderate: number },
-): RiparianStatus {
-  if (distanceM <= bandsM.high) return "high";
-  if (distanceM <= bandsM.moderate) return "moderate";
-  return "clear";
+function watercourseBand(
+  watercourse: Proximity | null,
+  { inner, outer }: AnalysisContext["watercourseBandsM"],
+): WatercourseBand | null {
+  if (!watercourse) return null;
+  if (watercourse.distanceM <= inner) return "inner";
+  return watercourse.distanceM <= outer ? "outer" : "outside";
 }
 
 export function analyseSite(
   center: [number, number],
-  context: AnalysisContext & { riparianBandsM: { high: number; moderate: number } },
+  context: AnalysisContext,
 ): SiteAnalysis {
   const watercourse = nearestLine(center, context.watercourses);
   const landmarks = rankPoints(center, context.amenities);
@@ -137,9 +183,19 @@ export function analyseSite(
     road: nearestLine(center, context.roads),
     transit: rankPoints(center, context.transitStops)[0] ?? null,
     watercourse,
-    riparian: riparianStatus(watercourse?.distanceM ?? Infinity, context.riparianBandsM),
+    watercourseBand: watercourseBand(watercourse, context.watercourseBandsM),
     retail: landmarks.filter(({ kind }) => kind === "mall" || kind === "market").slice(0, 2),
     medical: landmarks.filter(({ kind }) => kind === "hospital").slice(0, 2),
+  };
+}
+
+/** As analyseSite from the centre of a plot, but measuring watercourses from its edge. */
+export function analysePlot(plot: Feature<Polygon>, context: AnalysisContext): SiteAnalysis {
+  const watercourse = nearestLineToPlot(plot, context.watercourses);
+  return {
+    ...analyseSite(parcelCenter(plot), context),
+    watercourse,
+    watercourseBand: watercourseBand(watercourse, context.watercourseBandsM),
   };
 }
 
@@ -151,7 +207,7 @@ export function isWithin(
 }
 
 export function formatDistance(meters: number): string {
-  // Exact when close, so the figure never contradicts the 30 m buffer check.
+  // Exact when close, so the figure never contradicts the 30 m screening distance.
   if (meters < 100) return `${Math.round(meters)} m`;
   return meters < 1000
     ? `${Math.round(meters / 10) * 10} m`

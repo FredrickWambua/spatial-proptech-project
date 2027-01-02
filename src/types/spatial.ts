@@ -10,11 +10,9 @@ export type Corridor =
   | "Ruaka & Kiambu Rd"
   | "Tigoni & Red Hill";
 
-export type RiskLevel = "low" | "moderate" | "high";
-
 export type BasemapMode = "map" | "satellite";
 
-export type LayerKey = "buildings" | "flood" | "canopy" | "transit";
+export type LayerKey = "buildings" | "watercourse" | "canopy" | "transit";
 
 export type LayerVisibility = Record<LayerKey, boolean>;
 
@@ -25,13 +23,6 @@ export interface Zoning {
   plotRatio: number;
   groundCoveragePct: number;
   maxFloors: number;
-}
-
-export interface FloodRisk {
-  level: RiskLevel;
-  /** 0 (negligible) to 100 (severe). */
-  score: number;
-  note: string;
 }
 
 export interface GreenCanopy {
@@ -48,7 +39,6 @@ export interface ParcelProperties {
   /** Derived from the polygon geometry, never typed by hand. */
   areaSqm: number;
   zoning: Zoning;
-  floodRisk: FloodRisk;
   greenCanopy: GreenCanopy;
 }
 
@@ -59,7 +49,6 @@ export type ParcelCollection = FeatureCollection<Polygon, ParcelProperties>;
 export interface ParcelMapProperties {
   id: string;
   canopyPct: number;
-  floodLevel: RiskLevel;
 }
 
 export interface ParcelSelection {
@@ -109,18 +98,21 @@ export interface ParcelAnalysis {
   maxFootprintSqm: number;
   road: Proximity | null;
   transit: Proximity | null;
+  /** Measured from the edge of the plot, unlike the other distances. */
   watercourse: Proximity | null;
+  watercourseBand: WatercourseBand | null;
   amenities: (Proximity & { kind: AmenityKind })[];
 }
 
-/** Position relative to the narrow (high) and wide (moderate) watercourse buffers. */
-export type RiparianStatus = "high" | "moderate" | "clear";
+/** Position relative to our two watercourse screening distances. */
+export type WatercourseBand = "inner" | "outer" | "outside";
 
 export interface SiteAnalysis {
   road: Proximity | null;
   transit: Proximity | null;
   watercourse: Proximity | null;
-  riparian: RiparianStatus;
+  /** null when no watercourse is mapped. */
+  watercourseBand: WatercourseBand | null;
   retail: Proximity[];
   medical: Proximity[];
 }
@@ -135,10 +127,12 @@ export type LeadTarget =
       location_label: string | null;
     };
 
-/** Row inserted into `public.site_pack_requests`. */
-export type SitePackRequest = LeadTarget & {
+export interface LeadContact {
   full_name: string;
   email: string;
   phone: string | null;
   message: string | null;
 }
+
+/** Row inserted into `public.site_pack_requests`. */
+export type SitePackRequest = LeadTarget & LeadContact;

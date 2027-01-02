@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Nairobi Spatial PropTech Explorer",
-  description: "Explore development parcels, zoning and environmental risk across Westlands, Kilimani and Loresho.",
+  description: "Explore demo parcels and sourced location indicators across Nairobi and Kiambu.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

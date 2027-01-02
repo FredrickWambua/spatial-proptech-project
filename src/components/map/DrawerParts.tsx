@@ -1,8 +1,5 @@
 import type { ReactNode } from "react";
 
-import { formatDistance } from "@/lib/spatial";
-import type { Proximity } from "@/types/spatial";
-
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
@@ -20,17 +17,3 @@ export function Row({ label, children }: { label: string; children: ReactNode })
     </div>
   );
 }
-
-export function DistanceRow({ label, place }: { label: string; place: Proximity | null }) {
-  return (
-    <Row label={label}>
-      {place ? `${place.name}, ${formatDistance(place.distanceM)}` : "None mapped"}
-    </Row>
-  );
-}
-
-export const RISK_STYLES = {
-  low: "bg-emerald-100 text-emerald-900",
-  moderate: "bg-amber-100 text-amber-900",
-  high: "bg-red-100 text-red-900",
-};

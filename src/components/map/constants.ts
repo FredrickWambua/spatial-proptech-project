@@ -7,13 +7,13 @@ export const OVERLAY_TILES_URL = "https://tiles.openfreemap.org/planet";
 export const CONTEXT_BOUNDS = [36.63, -1.38, 36.96, -1.08] as const;
 
 /** Built from nairobiContext.ts by scripts/build-context.mjs. */
-export const FLOOD_BANDS_URL = "/data/flood-bands.geojson";
-export const WALK_BANDS_URL = "/data/walk-bands.geojson";
+export const WATERCOURSE_BANDS_URL = "/data/watercourse-bands.geojson";
+export const TRANSIT_BANDS_URL = "/data/transit-bands.geojson";
 
 export const SOURCE_IDS = {
   overlayTiles: "explorer-tiles",
   parcels: "explorer-parcels",
-  flood: "explorer-flood",
+  watercourse: "explorer-watercourse",
   transit: "explorer-transit",
 } as const;
 
@@ -21,7 +21,7 @@ export const LAYER_IDS = {
   canopy: "explorer-canopy",
   transitFill: "explorer-transit-fill",
   transitLine: "explorer-transit-line",
-  floodFill: "explorer-flood-fill",
+  watercourseFill: "explorer-watercourse-fill",
   parcelFill: "explorer-parcel-fill",
   parcelLine: "explorer-parcel-line",
   buildings: "explorer-buildings",
@@ -31,24 +31,24 @@ export const LAYER_IDS = {
 export const LAYER_ORDER: string[] = [
   LAYER_IDS.transitFill,
   LAYER_IDS.transitLine,
-  LAYER_IDS.floodFill,
+  LAYER_IDS.watercourseFill,
   LAYER_IDS.canopy,
   LAYER_IDS.parcelFill,
   LAYER_IDS.parcelLine,
   LAYER_IDS.buildings,
 ];
 
-/** Metres either side of a mapped watercourse. Run build:context after changing these bands. */
-export const FLOOD_BANDS_M = { high: 30, moderate: 100 } as const;
-/** Straight-line stand-ins for a 5 and 10 minute walk. */
-export const WALK_BANDS_M = { near: 400, far: 800 } as const;
+/** Our own screening distances, in metres, either side of a mapped watercourse. Run build:context after changing these bands. */
+export const WATERCOURSE_BANDS_M = { inner: 30, outer: 100 } as const;
+/** Straight-line metres from a mapped stop. */
+export const TRANSIT_BANDS_M = { near: 400, far: 800 } as const;
 
 export const COLORS = {
   parcel: "#ea580c",
   parcelSelected: "#9a3412",
   canopy: "#16a34a",
-  floodHigh: "#1d4ed8",
-  floodModerate: "#60a5fa",
+  watercourseInner: "#1d4ed8",
+  watercourseOuter: "#60a5fa",
   transit: "#7c3aed",
   building: "#c9c5bd",
 } as const;
@@ -69,7 +69,7 @@ export const OVERLAY_THEME: Record<
     canopy: string;
     canopyWoodOpacity: number;
     canopyGrassOpacity: number;
-    floodOpacity: number;
+    watercourseOpacity: number;
     transitFillOpacity: number;
     transitLine: string;
     buildingOpacity: number;
@@ -83,7 +83,7 @@ export const OVERLAY_THEME: Record<
     canopy: COLORS.canopy,
     canopyWoodOpacity: 0.45,
     canopyGrassOpacity: 0.2,
-    floodOpacity: 0.35,
+    watercourseOpacity: 0.35,
     transitFillOpacity: 0.12,
     transitLine: COLORS.transit,
     buildingOpacity: 0.85,
@@ -95,7 +95,7 @@ export const OVERLAY_THEME: Record<
     canopy: "#4ade80",
     canopyWoodOpacity: 0.5,
     canopyGrassOpacity: 0.3,
-    floodOpacity: 0.5,
+    watercourseOpacity: 0.5,
     transitFillOpacity: 0.25,
     transitLine: "#ddd6fe",
     buildingOpacity: 0.7,
@@ -105,7 +105,7 @@ export const OVERLAY_THEME: Record<
 
 export const DEFAULT_LAYERS: LayerVisibility = {
   buildings: true,
-  flood: false,
+  watercourse: false,
   canopy: false,
   transit: false,
 };
