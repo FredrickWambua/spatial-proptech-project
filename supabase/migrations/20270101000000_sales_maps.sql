@@ -7,12 +7,21 @@ create extension if not exists postgis with schema extensions;
 -- A parcels table created outside these migrations is kept, with its rows, under
 -- another name. Nothing in this project uses it.
 do $$
+declare
+  index_name text;
 begin
   if to_regclass('public.parcels') is not null and not exists (
     select from information_schema.columns
     where table_schema = 'public' and table_name = 'parcels' and column_name = 'organisation_id'
   ) then
     alter table public.parcels rename to parcels_legacy;
+    -- Indexes keep their old names, which the new table needs.
+    for index_name in
+      select indexname from pg_indexes
+      where schemaname = 'public' and tablename = 'parcels_legacy'
+    loop
+      execute format('alter index public.%I rename to %I', index_name, left('legacy_' || index_name, 63));
+    end loop;
     alter table public.parcels_legacy enable row level security;
     revoke all on public.parcels_legacy from anon, authenticated;
   end if;
